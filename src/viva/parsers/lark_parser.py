@@ -505,6 +505,9 @@ class _VivaTransformer(Transformer):
     def after_mod(self, n):
         return {"kind": "after_years", "years": int(n)}
 
+    def in_year_mod(self, yr):
+        return {"kind": "in_year", "year": yr}
+
     def to_mod(self, yr):
         return {"kind": "until", "target": yr, "is_year": True}
 

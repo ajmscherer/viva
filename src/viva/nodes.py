@@ -45,6 +45,7 @@ class FlowDecl:
     # {"kind": "for", "years": 20}
     # {"kind": "for", "life": True}
     # {"kind": "starting_at_age", "age": 80}
+    # {"kind": "in_year", "year": 2028}   # one-time / point-in-time (mirror event absolute_year)
     # {"kind": "from_year", "year": 2027}
     # {"kind": "after_years", "years": 4}
     # {"kind": "until", "target": 2031, "is_year": True}  # from "until year" or "to year"

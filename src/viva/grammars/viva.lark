@@ -40,7 +40,9 @@ probability: "uniform" "annual" "probability" NUMBER "%"
 flow_decl: "flow" ":" NAME "," flow_amount ( "," flow_modifier )*
 
 flow_amount: SIGNED_NUMBER UNIT? frequency?
-flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | from_to_mod | from_mod | after_mod | to_mod
+flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | from_to_mod | from_mod | after_mod | to_mod | in_year_mod
+
+in_year_mod: "in" year | "in" "year" year | "year" year
 
 upon_mod: "upon" upon_target
 upon_target: NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH

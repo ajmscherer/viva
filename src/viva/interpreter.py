@@ -17,7 +17,7 @@ import random
 from datetime import date
 from typing import Any, Callable, get_args, get_origin, overload
 
-from .nodes import Program
+from .nodes import FlowDecl, Program
 from .life import Life, create_life
 
 
@@ -129,6 +129,32 @@ def _validate_program(program: Program) -> None:
         if ref not in declared_events:
             raise ValueError(f"Undeclared event referenced: '{ref}'")
 
+    for fl in program.flows:
+        _validate_flow_timing(fl)
+
+
+def _flow_has_range_or_recurrence(flow: FlowDecl) -> bool:
+    """True when from_year starts a recurring stream or explicit duration window."""
+    if flow.period is not None:
+        return True
+    for m in flow.modifiers:
+        kind = m.get("kind")
+        if kind in ("for", "after_years"):
+            return True
+        if kind == "until" and not m.get("is_total"):
+            return True
+    return False
+
+
+def _validate_flow_timing(flow: FlowDecl) -> None:
+    """Reject bare 'from year YYYY' on one-time flows; prefer 'in year YYYY'."""
+    has_from_year = any(m.get("kind") == "from_year" for m in flow.modifiers)
+    if has_from_year and not _flow_has_range_or_recurrence(flow):
+        raise ValueError(
+            f"Flow '{flow.name}': 'from year YYYY' starts a recurring flow or range; "
+            "for a one-time flow use 'in year YYYY' (or 'in YYYY')"
+        )
+
 
 def generateFlowEngine(
     source: str,
@@ -168,7 +194,7 @@ def generateFlowEngine(
 
     for fl in program.flows:
         for m in fl.modifiers:
-            if m.get("kind") == "from_year":
+            if m.get("kind") in ("from_year", "in_year"):
                 m["year"] = _resolve_year(m.get("year"))
             elif m.get("kind") == "until" and m.get("is_year"):
                 m["target"] = _resolve_year(m.get("target"))
@@ -450,9 +476,9 @@ def generateFlowEngine(
                     else:
                         if tgt in realized:
                             starts.append(realized[tgt])
-                elif m["kind"] in ("from_year", "from_death", "from_birth"):
+                elif m["kind"] in ("from_year", "in_year", "from_death", "from_birth"):
                     has_explicit_start = True
-                    if m["kind"] == "from_year":
+                    if m["kind"] in ("from_year", "in_year"):
                         starts.append(m["year"])
                     elif m["kind"] == "from_death":
                         tgt = m.get("target")

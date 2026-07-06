@@ -42,6 +42,7 @@ def dynamic_simulation():
         life: Simone, woman, born 1950 
         event: university_admission, in 2030, with probability 50%
         flow: savings, 1k annually, until Simone's death
+        flow: car_purchase, 20k, in 2031
         flow: university_expense, -10k annually, upon university_admission, for 4 years
         """,
     ]

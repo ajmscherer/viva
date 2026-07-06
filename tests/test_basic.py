@@ -388,3 +388,30 @@ def test_monte_carlo_death_probability_consistency():
         # mean_tol=3.0,
         ages_to_check=list(range(0, 101, 10)) + [105],
     )
+
+
+def test_in_year_one_time_flow():
+    """Point-in-time flows use 'in year YYYY' (mirrors event syntax)."""
+    for src in (
+        "flow: party, -100k, in year 2028",
+        "flow: party, -100k, in 2028",
+        "flow: party, -100k, year 2028",
+    ):
+        engine = generateFlowEngine(src, start_year=2025, horizon_years=10)
+        events = engine.getFlows({})
+        assert events == [
+            {
+                "date": date(2028, 1, 1),
+                "name": "party",
+                "amount": -100000.0,
+                "currency": "USD",
+            }
+        ]
+
+
+def test_bare_from_year_rejected_for_one_time_flow():
+    """Bare 'from year YYYY' without recurrence/range is rejected."""
+    import pytest
+
+    with pytest.raises(ValueError, match="in year YYYY"):
+        generateFlowEngine("flow: party, -100k, from year 2028", start_year=2025)
