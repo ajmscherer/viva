@@ -20,6 +20,8 @@ from typing import Any, Callable, get_args, get_origin, overload
 from .nodes import FlowDecl, Program
 from .life import Life, create_life
 
+_PENDING = object()
+
 
 class FlowEngine:
     """Returned by generateFlowEngine(). Provides access to the factored simulation model.
@@ -68,6 +70,97 @@ class FlowEngine:
         return self._drawFlows
 
 
+def _walk_year_members(node, resolve) -> None:
+    """Resolve relative years stored on earliest/latest members."""
+    if isinstance(node, dict):
+        if node.get("kind") == "year" and isinstance(node.get("year"), int):
+            node["year"] = resolve(node["year"])
+        for value in node.values():
+            _walk_year_members(value, resolve)
+    elif isinstance(node, list):
+        for item in node:
+            _walk_year_members(item, resolve)
+
+
+def _collect_aggregate_refs(node, lives: set[str], events: set[str]) -> None:
+    if not isinstance(node, dict):
+        return
+    if node.get("kind") == "from_event" and isinstance(node.get("target"), str):
+        events.add(node["target"])
+    members = node.get("members")
+    if not isinstance(members, list):
+        return
+    if node.get("op") not in ("earliest", "latest") and node.get("kind") not in (
+        "earliest",
+        "latest",
+    ):
+        return
+    for member in members:
+        if not isinstance(member, dict):
+            continue
+        kind = member.get("kind")
+        if kind in ("death", "birth") and isinstance(member.get("target"), str):
+            lives.add(member["target"])
+        elif kind == "event" and isinstance(member.get("name"), str):
+            events.add(member["name"])
+
+
+def _aggregate_dependencies(ev) -> list[str]:
+    tw = ev.time_window or {}
+    kind = tw.get("kind")
+    deps: list[str] = []
+    if kind in ("earliest", "latest") or tw.get("op") in ("earliest", "latest"):
+        for member in tw.get("members") or []:
+            if isinstance(member, dict) and member.get("kind") == "event":
+                name = member.get("name")
+                if isinstance(name, str):
+                    deps.append(name)
+    if kind == "after_event":
+        base = tw.get("event")
+        if isinstance(base, str):
+            deps.append(base)
+    return deps
+
+
+def _reject_aggregate_cycles(program: Program) -> None:
+    events = {ev.name: ev for ev in program.events}
+    aggregates = [
+        ev.name
+        for ev in program.events
+        if (ev.time_window or {}).get("kind") in ("earliest", "latest")
+    ]
+    color: dict[str, int] = {}
+
+    def visit(name: str) -> None:
+        if name not in events:
+            return
+        state = color.get(name, 0)
+        if state == 1:
+            raise ValueError(f"Circular earliest/latest reference involving '{name}'")
+        if state == 2:
+            return
+        color[name] = 1
+        for dep in _aggregate_dependencies(events[name]):
+            visit(dep)
+        color[name] = 2
+
+    for name in aggregates:
+        visit(name)
+
+
+def _reject_aggregate_probability(program: Program) -> None:
+    for ev in program.events:
+        tw = ev.time_window or {}
+        if tw.get("kind") not in ("earliest", "latest"):
+            continue
+        prob = ev.probability or {}
+        if prob.get("pct", 100.0) < 100.0 or prob.get("kind") == "per_year":
+            raise ValueError(
+                f"Event '{ev.name}' is derived from {tw.get('kind')} "
+                "and cannot have its own probability"
+            )
+
+
 def _validate_program(program: Program) -> None:
     """Semantic validation of the parsed program.
 
@@ -100,6 +193,7 @@ def _validate_program(program: Program) -> None:
             tgt = tw.get("target")
             if tgt:
                 referenced_lives.add(tgt)
+        _collect_aggregate_refs(tw, referenced_lives, referenced_events)
 
     # Collect references from flow modifiers
     for fl in program.flows:
@@ -119,6 +213,9 @@ def _validate_program(program: Program) -> None:
                 and isinstance(tgt, str)
             ):
                 referenced_events.add(tgt)
+            elif kind == "from_event" and isinstance(tgt, str):
+                referenced_events.add(tgt)
+            _collect_aggregate_refs(m, referenced_lives, referenced_events)
 
     # Report errors
     for ref in referenced_lives:
@@ -131,6 +228,9 @@ def _validate_program(program: Program) -> None:
 
     for fl in program.flows:
         _validate_flow_timing(fl)
+
+    _reject_aggregate_probability(program)
+    _reject_aggregate_cycles(program)
 
 
 def _flow_has_range_or_recurrence(flow: FlowDecl) -> bool:
@@ -188,11 +288,13 @@ def generateFlowEngine(
         return y
 
     for ev in program.events:
+        _walk_year_members(ev.time_window, _resolve_year)
         if ev.time_window and ev.time_window.get("kind") == "absolute_year":
             y = ev.time_window.get("year")
             ev.time_window["year"] = _resolve_year(y)
 
     for fl in program.flows:
+        _walk_year_members(fl.modifiers, _resolve_year)
         for m in fl.modifiers:
             if m.get("kind") in ("from_year", "in_year"):
                 m["year"] = _resolve_year(m.get("year"))
@@ -376,10 +478,77 @@ def generateFlowEngine(
                     if value is not None:
                         realized[rv_name] = value
 
-        # 3. Resolve additional deterministic events (at_age, certain after_event, absolute_life)
-        #    and fired stochastic after-events when their base is known.
+        # 3. Resolve ages, births, deaths, after-chains, and earliest/latest.
+        events_by_name = {ev.name: ev for ev in program.events}
+        done_absent: set[str] = set()
+        fired = {
+            rv_name
+            for rv_name, value in realizations.items()
+            if isinstance(value, bool) and value
+        }
+
+        def _event_year(name: str):
+            if name in realized:
+                return realized[name]
+            if name in done_absent:
+                return None
+            ev = events_by_name.get(name)
+            if ev is None:
+                return None
+            kind = (ev.time_window or {}).get("kind")
+            if kind not in ("earliest", "latest", "after_event"):
+                return None
+            pct = (ev.probability or {}).get("pct", 100.0)
+            if pct < 100.0 and name not in fired:
+                return None
+            return _PENDING
+
+        def _member_year(member: dict):
+            kind = member.get("kind")
+            if kind == "year":
+                year = member.get("year")
+                return year if isinstance(year, int) else None
+            if kind == "birth":
+                life = lives.get(member.get("target"))
+                return None if life is None else life.birth_year
+            if kind == "death":
+                return deaths.get(member.get("target"))
+            if kind == "event":
+                name = member.get("name")
+                return _event_year(name) if isinstance(name, str) else None
+            return None
+
+        def _reduce(spec: dict):
+            years: list[int] = []
+            for member in spec.get("members") or []:
+                year = _member_year(member)
+                if year is _PENDING:
+                    return _PENDING
+                if isinstance(year, int):
+                    years.append(year)
+            if not years:
+                return None
+            op = spec.get("op") or spec.get("kind")
+            return min(years) if op == "earliest" else max(years)
+
+        def _after_base(tw: dict):
+            if tw.get("op") in ("earliest", "latest"):
+                return _reduce(tw)
+            if tw.get("attr") == "death":
+                tgt = tw.get("target")
+                return deaths.get(tgt) if isinstance(tgt, str) else None
+            if tw.get("attr") == "birth":
+                tgt = tw.get("target")
+                if isinstance(tgt, str) and tgt in lives:
+                    return lives[tgt].birth_year
+                return None
+            tevt = tw.get("event")
+            if isinstance(tevt, str):
+                return _event_year(tevt)
+            return None
+
         def _try_resolve_event(ev):
-            if ev.name in realized:
+            if ev.name in realized or ev.name in done_absent:
                 return False
             tw = ev.time_window or {}
             kind = tw.get("kind")
@@ -416,43 +585,38 @@ def generateFlowEngine(
                     realized[ev.name] = deaths[tgt]
                     return True
             elif kind == "after_event":
-                base = None
-                offset = int(tw.get("years", 0))
-                if tw.get("attr") == "death":
-                    tgt = tw.get("target")
-                    if isinstance(tgt, str) and tgt in deaths:
-                        base = deaths[tgt]
-                elif tw.get("attr") == "birth":
-                    tgt = tw.get("target")
-                    if isinstance(tgt, str) and tgt in lives:
-                        base = lives[tgt].birth_year
-                else:
-                    tevt = tw.get("event")
-                    if isinstance(tevt, str) and tevt in realized:
-                        base = realized[tevt]
-                if base is not None:
-                    y = base + offset
-                    realized[ev.name] = y
+                base = _after_base(tw)
+                if base is _PENDING:
+                    return False
+                if isinstance(base, int):
+                    realized[ev.name] = base + int(tw.get("years", 0))
                     return True
+                done_absent.add(ev.name)
+                return False
+            elif kind in ("earliest", "latest"):
+                year = _reduce(tw)
+                if year is _PENDING:
+                    return False
+                if isinstance(year, int):
+                    realized[ev.name] = year
+                    return True
+                done_absent.add(ev.name)
+                return False
             return False
 
-        # First pass for certain events
-        for ev in program.events:
-            p = (ev.probability or {}).get("pct", 100.0)
-            if p >= 100.0:
-                _try_resolve_event(ev)
-
-        # Handle cases where a stochastic bool fired for an after_event etc.
-        for rv_name, value in realizations.items():
-            if isinstance(value, bool) and value:
-                for ev in program.events:
-                    if ev.name == rv_name:
-                        _try_resolve_event(ev)
-                        break
-
-        # One more pass in case of chains
-        for ev in program.events:
-            _try_resolve_event(ev)
+        for _ in range(len(program.events) + 1):
+            progress = False
+            for ev in program.events:
+                if ev.name in realized or ev.name in done_absent:
+                    continue
+                pct = (ev.probability or {}).get("pct", 100.0)
+                if pct < 100.0 and ev.name not in fired:
+                    continue
+                before = len(done_absent)
+                if _try_resolve_event(ev) or len(done_absent) != before:
+                    progress = True
+            if not progress:
+                break
 
         out: list[dict] = []
 
@@ -462,6 +626,11 @@ def generateFlowEngine(
             for m in flow.modifiers:
                 if m["kind"] == "upon":
                     has_explicit_start = True
+                    if m.get("op") in ("earliest", "latest"):
+                        year = _reduce(m)
+                        if isinstance(year, int):
+                            starts.append(year)
+                        continue
                     tgt = m.get("target")
                     if m.get("attr") == "death":
                         if tgt in deaths:
@@ -476,10 +645,25 @@ def generateFlowEngine(
                     else:
                         if tgt in realized:
                             starts.append(realized[tgt])
-                elif m["kind"] in ("from_year", "in_year", "from_death", "from_birth"):
+                elif m["kind"] in (
+                    "from_year",
+                    "in_year",
+                    "from_death",
+                    "from_birth",
+                    "from_event",
+                    "from_when",
+                ):
                     has_explicit_start = True
                     if m["kind"] in ("from_year", "in_year"):
                         starts.append(m["year"])
+                    elif m["kind"] == "from_event":
+                        tgt = m.get("target")
+                        if isinstance(tgt, str) and tgt in realized:
+                            starts.append(realized[tgt])
+                    elif m["kind"] == "from_when":
+                        year = _reduce(m)
+                        if isinstance(year, int):
+                            starts.append(year)
                     elif m["kind"] == "from_death":
                         tgt = m.get("target")
                         if m.get("attr") == "death" and tgt in deaths:
@@ -532,6 +716,9 @@ def generateFlowEngine(
                 if m["kind"] == "until":
                     if m.get("is_total"):
                         return None
+                    if m.get("op") in ("earliest", "latest"):
+                        year = _reduce(m)
+                        return year if isinstance(year, int) else None
                     tgt = m.get("target")
                     if m.get("is_year"):
                         return tgt

@@ -34,7 +34,8 @@ titleSlide.addText("Cash Flow Modeling Examples", {
   color: colors.accent, align: "center"
 });
 
-titleSlide.addText("A scaffolding presentation for the Viva language project\nIntroducing four representative examples", {
+// The shipped deck has five example slides. The fifth, Earliest and Latest, is maintained in viva_examples_presentation.pptx.
+titleSlide.addText("A scaffolding presentation for the Viva language project\nIntroducing five representative examples", {
   x: 0.5, y: 3.8, w: 9, h: 1,
   fontSize: 16, fontFace: "Arial",
   color: "B0E0E6", align: "center"
@@ -55,7 +56,7 @@ const examples = [
     description: "A young man planning for potential child birth, ongoing savings, and life insurance protection. Demonstrates basic life declarations, probabilistic events, and triggered flows.",
     image: "images/paul.jpg",
     code: "life: Paul, man, born 2005\n\nevent: child_birth, in the next 10 years, uniform annual probability 80%\n\nflow: child_expense, -20k, upon child_birth, for 20 years\nflow: saving, 1k per month\nflow: insurance, 1m, upon Paul.death
-// New: upon Paul\'s birth, from Baby\'s birth, 2 years after X.death, 3 million, from year 3 (relative), etc.
+// Also: upon Paul\'s birth, from Baby\'s birth, earliest of sale and ipo, latest of (John\'s death, Lucy\'s death).
   },
   {
     id: "retirement",
@@ -72,7 +73,7 @@ const examples = [
     description: "A family of three planning for childbirth, K-12 education, college tuition, housing, childcare, and life insurance across multiple lives. Shows complex event timing and multi-life interactions.",
     image: "images/family.jpg",
     code: "life: Jordan, person, born 1990\nlife: Spouse, person, born 1992\nlife: Child, person, born 2028\n\nevent: child_birth, in 2028, probability 100%\nevent: child_college, at age 18   # MVP simplified (full 'for Child' deferred)\n\nflow: childcare, -25k per year, upon child_birth, for 5 years\nflow: college_tuition, -50k per year, upon child_college, for 4 years
-// Supports birth refs (upon Child\'s birth), \'s possessive, relative years, trillion etc.
+// Also: birth refs, \'s possessive, relative years, earliest of, and latest of (...).
   },
   {
     id: "business",

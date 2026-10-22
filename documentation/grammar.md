@@ -35,7 +35,13 @@ life: Paul, man, born 2005
 ```
 event_decl     = "event:" event_name "," time_window "," probability
 event_name     = identifier
-time_window    = relative_future | absolute_year | at_age | after_event | starting_at_age | life_ref
+time_window    = aggregate_time | relative_future | absolute_year | at_age | after_event | starting_at_age | life_ref
+aggregate_time = ("earliest" | "latest") "of" time_list
+time_list      = simple ("and" simple)+
+               | "(" simple ("," simple)+ ")"
+               | "(" simple ("," simple)* ","? "and" simple ")"
+simple         = event_name | life_ref | "year" year
+               ; at least two members. Commas are legal only inside the parentheses.
 relative_future = "in" "the" "next" number "years"
 absolute_year   = "in" year | "year" year
 at_age          = "at" "age" number
@@ -62,6 +68,8 @@ duration       = "for" number "years" | "for" "life" | "until" (event_ref | life
 period         = "per month" | "per year" | "monthly" | "annually" | ...   ; "per month" assumes 1st of the month unless otherwise specified
 ; "monthly" and "annually" are synonyms for "per month" and "per year"
 ; from/until compact: from year X (to | until) year Y ; from year X (for | until) ...
+; earliest/latest: earliest of A and B and C
+;                  latest of (A, B, and C) | (A, B, C) | (A, B and C)
 ; Amounts support words: thousand/k , million/m , billion/b , trillion/t (case-insensitive)
 event_ref      = identifier
 life_ref       = identifier
@@ -77,6 +85,8 @@ flow: saving, 1k per month
 flow: insurance, 1m, upon Paul.death
 flow: allowance, 5k annually, from Paul's birth
 flow: payout, 1m, from year 2027 until year 2029
+flow: bonus, 10k, upon earliest of sale and ipo
+event: FirstToDie, latest of (John's death, Lucy's death, and Marcia's death)
 flow: big, 3 million per year
 ```
 
@@ -115,8 +125,8 @@ mindmap
       one or more declarations
     Declaration
       Life Declaration
-        life, name, type, born year [, mortality=TABLE]
-        ; default mortality table "SSA_2023" assigned if omitted
+        life, name, type, born year, optional mortality table
+        default mortality table SSA_2023 assigned if omitted
       Event Declaration
         event, name, time window, probability
       Flow Declaration
@@ -127,16 +137,18 @@ mindmap
       life_type
         man, woman, person, or identifier
       date
-        year (MVP simplification)
+        year, MVP simplification
           bare year e.g. 2005 or 2028
-          resolves to Python date(year, 1, 1)
-          full dates, natural language, mm/dd ambiguity warnings, per-month days: deferred (see roadmap)
+          resolves to 1 January of that year
+          full dates, natural language, and month or day warnings are deferred. See roadmap
     Event Declaration Details
       event_name
         identifier
       time_window
-        relative_future | absolute_year | at_age | after_event | starting_at_age
-          e.g. 'in the next 10 years', 'in 2028', 'year 2025', 'at age 65', 'in 3 years after start', 'starting at age 80'
+        earliest of, latest of, relative future, absolute year, at age, after event, or starting at age
+          e.g. earliest of sale and ipo
+          e.g. latest of John.death and Lucy.death
+          e.g. in the next 10 years, in 2028, year 2025, at age 65, in 3 years after start, starting at age 80
       probability
         uniform annual probability N percent
         or with probability N percent
@@ -149,19 +161,25 @@ mindmap
         k, m, etc.
       trigger
         upon event_ref
-        upon life_ref.death
+        upon life_ref.death or life_ref.birth, including the possessive form
+        upon earliest of several times
+        upon latest of several times
         recurring period
-      duration / windows (MVP)
-        for N years | for life | until event_ref | until N (k/m) total
-        from year YYYY [, for N years | , until year YYYY | , to year YYYY]
-        after N years [, for M years]
-          "until 100k total" = stop after cumulative amount reached
-          "for life" supported in interpreter later
-          "from year X for N years" and "after N years for M years" supported for deterministic windows
-      period (MVP)
-        per month | per year
-          interpreter emits one entry per year (Jan 1) for now
-          full per-period dated entries + 1st-of-month default: deferred (roadmap)
+      duration and windows, MVP
+        for N years, for life, until an event, or until N k or m total
+        from year YYYY, for N years, until year YYYY, or to year YYYY
+        from or until earliest of several times
+        from or until latest of several times
+        after N years, for M years
+        N years after earliest of several times
+        N years after latest of several times
+          until 100k total stops after the cumulative amount is reached
+          for life is supported in the interpreter later
+          from year X for N years, and after N years for M years, are supported for deterministic windows
+      period, MVP
+        per month or per year
+          interpreter emits one entry per year, on 1 January, for now
+          full per-period dated entries and a 1st-of-month default are deferred. See roadmap
       event_ref
         identifier
       life_ref
@@ -212,6 +230,7 @@ p2 = LarkParser(grammar=my_custom_grammar)
 - Events are flexible: time window and/or probability (in either order). Time windows support life birth/death refs (including `'s` possessive) and "N years after".
 - Amounts can be followed directly by period: `150k per year`, `1k per month`, `3 million`, `2 trillion`.
 - Flows support chained modifiers: `upon`/`from`/`until`/`after` life_ref.death or .birth (or 's form), compact `from year X to/until year Y`.
+- `earliest of` / `latest of` pick the first or last year among events, births, deaths, and `year N`. Join members with `and`, or put commas inside parentheses. A member that does not occur is skipped. If none occur, the phrase does not occur.
 - k/m/b/t + full words (thousand/million/billion/trillion, case-insensitive) scaling applied in Transformer.
 - Matches current example files + new birth/relative/big-num syntax.
 
@@ -233,7 +252,8 @@ mortality: "mortality" "=" NAME
 event_decl: "event" ":" NAME ( "," event_detail )+
 event_detail: time_window | probability
 
-time_window: relative_future
+time_window: aggregate_time
+           | relative_future
            | absolute_year
            | at_age
            | after_event
@@ -246,7 +266,7 @@ at_age: "at" "age" NUMBER
 after_event: in_after | bare_after
 in_after: "in" NUMBER "years" "after" after_target
 bare_after: NUMBER "years" "after" after_target
-after_target: NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
+after_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
 starting_at_age: "starting" "at" "age" NUMBER
 
 probability: "uniform" "annual" "probability" NUMBER "%"
@@ -261,13 +281,13 @@ flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | 
 in_year_mod: "in" year | "in" "year" year | "year" year
 
 upon_mod: "upon" upon_target
-upon_target: NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
+upon_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
 DEATH: "death"
 BIRTH: "birth"
 APOS_S: "'s"
 
 until_mod: "until" until_target
-until_target: NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH | total_target | "year" year
+until_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH | total_target | "year" year
 total_target: NUMBER "total" | NUMBER UNIT "total"
 
 for_mod: "for" for_target
@@ -277,7 +297,8 @@ LIFE: "life"
 starting_mod: "starting" "at" "age" NUMBER
 
 from_mod: "from" from_target
-from_target: from_year | from_death | from_birth
+from_target: from_year | from_death | from_birth | aggregate_time | from_event
+from_event: NAME
 from_year: "year" year
 from_death: dot_death | apos_death
 from_birth: dot_birth | apos_birth
@@ -292,6 +313,15 @@ after_mod: "after" NUMBER "years"
 to_mod: "to" "year" year
 
 life_ref: NAME "." (DEATH | BIRTH) | NAME APOS_S (DEATH | BIRTH)
+
+aggregate_time: "earliest" "of" time_list -> agg_earliest
+              | "latest" "of" time_list -> agg_latest
+time_list: and_list | paren_list
+and_list: simple_time ("and" simple_time)+
+paren_list: "(" simple_time paren_tail+ ")"
+paren_tail: "," "and" simple_time | "," simple_time | "and" simple_time
+simple_time: life_ref | year_point | NAME
+year_point: "year" year
 
 MONTHLY: "monthly"
 YEARLY: "annually"
@@ -370,46 +400,52 @@ Both are exported at the top level: `from viva import get_parse_tree, parse`
 
 ```mermaid
 mindmap
-  root((Viva Lark Grammar (MVP)))
+  root((Viva Lark Grammar))
     program
       start rule
-      declaration+
+      one or more declarations
     declaration
-      life_decl | event_decl | flow_decl
+      ["life_decl, event_decl, or flow_decl"]
     Life Declarations
       life_decl
-        "life" ":" NAME "," life_type "," "born" year
+        ["life : NAME , life_type , born year"]
       life_type
-        MAN | WOMAN | PERSON | NAME
-      MAN: "man"
-      WOMAN: "woman"
-      PERSON: "person"
+        ["man, woman, person, or NAME"]
       year
         YEAR
     Event Declarations
       event_decl
-        "event" ":" NAME ( "," event_detail )+
+        ["event : NAME , then one or more event details"]
       event_detail
-        time_window | probability
+        ["time_window or probability"]
       time_window
-        relative_future | absolute_year | at_age | after_event | starting_at_age
+        aggregate_time
+          ["earliest of, or latest of"]
+          and-list, or commas inside parentheses
+        relative_future
+        absolute_year
+        at_age
+        after_event
+          after_target may itself be earliest or latest
+        starting_at_age
       probability
-        various forms with NUMBER "%"
+        ["uniform annual probability, probability, or with probability"]
     Flow Declarations
       flow_decl
-        "flow" ":" NAME "," flow_amount ( "," flow_modifier )*
+        ["flow : NAME , flow_amount , then flow modifiers"]
       flow_amount
-        SIGNED_NUMBER UNIT? ("per" period)?
+        ["SIGNED_NUMBER, optional unit, optional per period"]
       flow_modifier
-        upon / until / for / starting
-    Terminals & Lexer
-      NAME, YEAR, NUMBER, SIGNED_NUMBER, UNIT, MONTH, etc.
-      regex for identifiers and numbers
+        ["upon, from, until, for, or starting"]
+        upon, from, and until accept earliest of and latest of
+        N years after accepts earliest of and latest of
+    Terminals and Lexer
+      NAME, YEAR, NUMBER, SIGNED_NUMBER, UNIT, month, year
     Ignored
-      WS + # comments
+      whitespace and hash comments
     Getting Syntactic Trees
-      get_parse_tree(source).pretty()
-      → concrete Lark tree for any .viva program
+      ["get_parse_tree(source).pretty()"]
+      concrete Lark tree for any viva program
 ```
 
 **Editable source:** [lark-grammar-diagram.mmd](lark-grammar-diagram.mmd)

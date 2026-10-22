@@ -13,7 +13,8 @@ mortality: "mortality" "=" NAME
 event_decl: "event" ":" NAME ( "," event_detail )+
 event_detail: time_window | probability
 
-time_window: relative_future
+time_window: aggregate_time
+           | relative_future
            | absolute_year
            | at_age
            | after_event
@@ -28,7 +29,7 @@ at_age: "at" "age" NUMBER
 after_event: in_after | bare_after
 in_after: "in" NUMBER "years" "after" after_target
 bare_after: NUMBER "years" "after" after_target
-after_target: NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
+after_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
 starting_at_age: "starting" "at" "age" NUMBER
                | "starting" "at" person_age
 person_age: NAME APOS_S "age" NUMBER
@@ -45,13 +46,13 @@ flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | 
 in_year_mod: "in" year | "in" "year" year | "year" year
 
 upon_mod: "upon" upon_target
-upon_target: NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
+upon_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
 DEATH: "death"
 BIRTH: "birth"
 APOS_S: "'s"
 
 until_mod: "until" until_target
-until_target: NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH | total_target | "year" year
+until_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH | total_target | "year" year
 total_target: NUMBER "total" | NUMBER UNIT "total"
 
 for_mod: "for" for_target
@@ -61,7 +62,8 @@ LIFE: "life"
 starting_mod: "starting" "at" "age" NUMBER
 
 from_mod: "from" from_target
-from_target: from_year | from_death | from_birth
+from_target: from_year | from_death | from_birth | aggregate_time | from_event
+from_event: NAME
 from_year: "year" year
 from_death: dot_death | apos_death
 from_birth: dot_birth | apos_birth
@@ -76,6 +78,15 @@ after_mod: "after" NUMBER "years"
 to_mod: "to" "year" year
 
 life_ref: NAME "." (DEATH | BIRTH) | NAME APOS_S (DEATH | BIRTH)
+
+aggregate_time: "earliest" "of" time_list -> agg_earliest
+              | "latest" "of" time_list -> agg_latest
+time_list: and_list | paren_list
+and_list: simple_time ("and" simple_time)+
+paren_list: "(" simple_time paren_tail+ ")"
+paren_tail: "," "and" simple_time | "," simple_time | "and" simple_time
+simple_time: life_ref | year_point | NAME
+year_point: "year" year
 
 MONTHLY: "monthly"
 YEARLY: "annually"

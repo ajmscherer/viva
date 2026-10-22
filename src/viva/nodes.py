@@ -49,6 +49,9 @@ class FlowDecl:
     # {"kind": "from_year", "year": 2027}
     # {"kind": "after_years", "years": 4}
     # {"kind": "until", "target": 2031, "is_year": True}  # from "until year" or "to year"
+    # {"kind": "upon", "op": "earliest", "members": [{"kind": "event", "name": "sale"}, {"kind": "death", "target": "Paul"}]}
+    # {"kind": "from_when", "op": "latest", "members": [{"kind": "year", "year": 2035}]}
+    # {"kind": "from_event", "target": "retirement"}
 
 
 @dataclass

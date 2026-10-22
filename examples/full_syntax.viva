@@ -42,3 +42,10 @@ flow: one_time_setup, -15000, upon launch
 # More possessive and dot forms on flows
 flow: insurance_premium, -5000 per year, until Founder's death
 flow: inheritance, 300000, upon Founder.death
+
+# Earliest / latest, both spellings
+event: exit_window, earliest of launch and acquisition
+flow: exit_tranche, 15k per year, from exit_window, until year 2030
+event: FirstToDie, latest of (Founder.death, Venture.death)
+flow: survivor_note, 20k, upon FirstToDie
+flow: deferred_bonus, 5k, upon latest of (year 2028, year 2031)

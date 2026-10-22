@@ -21,6 +21,7 @@ Newer syntax also supports:
 - Possessive: `Paul's death`, `Baby's birth`
 - Birth references: `upon X.birth`, `N years after X's birth`, or direct `event: foo, X's birth`
 - Compact ranges: `from year 2027 to year 2029` or `from year 2027 until year 2029`
+- Earliest and latest: `upon earliest of sale and ipo`, `latest of (John's death, Lucy's death, and Marcia's death)`. A bare `year` always counts. Members that do not occur are skipped.
 - Relative years: `from year 3` (when <100, treated as start_year + (N-1))
 - Big numbers: `3 million`, `4.2 thousand`, `2 trillion`, `1B`, `5m` (case-insensitive)
 - Late births: a life born after `start_year` can still die randomly (sampling starts at birth year)
@@ -57,7 +58,7 @@ MVP interpreter is functional:
 - Lives with birth year + optional mortality table (SSA 2023, 2017 CSO).
 - Events with time windows (absolute/relative years, at age, after event/life birth/death) and probabilities.
 - Flows with amounts (including k/m/thousand/million/billion/trillion words), periods ("annually", "per year", etc.), and modifiers (upon, from/to/until year or life.death/birth, for years/life, after years, starting at age).
-- Compact syntax: `from year 2027 to year 2029`, `N years after X's birth`.
+- Compact syntax: `from year 2027 to year 2029`, `N years after X's birth`, `earliest of` / `latest of` (with `and`, or commas inside parentheses).
 - Relative small years (<100): `from year 3` with `start_year=2026` → 2028.
 - Death sampling respects birth year (late-born lives still die randomly per their q_x).
 - Deterministic + stochastic (Monte-Carlo) via `generateFlowEngine(source, ...)` (returns FlowEngine with .params, .param_distribs, .getFlows, .drawParamRealization, .drawFlows for reproducible statistical checks).

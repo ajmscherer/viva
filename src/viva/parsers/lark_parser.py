@@ -287,6 +287,8 @@ class _VivaTransformer(Transformer):
 
     def after_target(self, *parts):
         if len(parts) == 1:
+            if isinstance(parts[0], dict):
+                return parts[0]
             return {"event": str(parts[0])}
         # NAME . DEATH/BIRTH or NAME APOS_S DEATH/BIRTH (2 or 3 parts)
         name = str(parts[0])
@@ -307,7 +309,10 @@ class _VivaTransformer(Transformer):
 
     def _build_after(self, n, tgt):
         d = {"kind": "after_event", "years": int(n)}
-        if isinstance(tgt, dict):
+        if isinstance(tgt, dict) and tgt.get("kind") in ("earliest", "latest"):
+            d["op"] = tgt["kind"]
+            d["members"] = tgt["members"]
+        elif isinstance(tgt, dict):
             if tgt.get("attr") in ("death", "birth"):
                 d.update(tgt)
             else:
@@ -392,10 +397,12 @@ class _VivaTransformer(Transformer):
         return mod
 
     def upon_mod(self, target):
-        return {"kind": "upon", **target}
+        return self._trigger("upon", target)
 
     def upon_target(self, *parts):
         if len(parts) == 1:
+            if isinstance(parts[0], dict):
+                return parts[0]
             return {"target": str(parts[0])}
         # NAME . DEATH/BIRTH or NAME APOS_S DEATH/BIRTH
         name = str(parts[0])
@@ -406,13 +413,13 @@ class _VivaTransformer(Transformer):
         return {"target": name, "attr": suffix}
 
     def until_mod(self, target):
-        return {"kind": "until", **target}
+        return self._trigger("until", target)
 
     def until_target(self, *parts):
         if len(parts) == 1:
             p = parts[0]
             if isinstance(p, dict):
-                # forwarded from subrule like total_target
+                # total cap, or earliest/latest
                 return p
             if isinstance(p, int):
                 return {"target": p, "is_year": True}
@@ -467,7 +474,52 @@ class _VivaTransformer(Transformer):
         return {"kind": "starting_at_age", "age": float(n)}
 
     def from_mod(self, tgt):
+        if isinstance(tgt, dict) and tgt.get("kind") in ("earliest", "latest"):
+            return {
+                "kind": "from_when",
+                "op": tgt["kind"],
+                "members": tgt["members"],
+            }
         return tgt
+
+    def from_event(self, name):
+        return {"kind": "from_event", "target": str(name)}
+
+    def _trigger(self, kind, target):
+        if isinstance(target, dict) and target.get("kind") in ("earliest", "latest"):
+            return {"kind": kind, "op": target["kind"], "members": target["members"]}
+        return {"kind": kind, **target}
+
+    def _member(self, node):
+        if isinstance(node, dict):
+            if node.get("kind") == "absolute_life":
+                return {"kind": node["attr"], "target": node["target"]}
+            return node
+        return {"kind": "event", "name": str(node)}
+
+    def agg_earliest(self, members):
+        return {"kind": "earliest", "members": list(members)}
+
+    def agg_latest(self, members):
+        return {"kind": "latest", "members": list(members)}
+
+    def time_list(self, members):
+        return members
+
+    def and_list(self, first, *rest):
+        return [first, *rest]
+
+    def paren_list(self, first, *tails):
+        return [first, *tails]
+
+    def paren_tail(self, member):
+        return member
+
+    def simple_time(self, node):
+        return self._member(node)
+
+    def year_point(self, yr):
+        return {"kind": "year", "year": int(yr)}
 
     def from_year(self, yr):
         return {"kind": "from_year", "year": yr}

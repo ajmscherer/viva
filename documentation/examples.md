@@ -486,7 +486,7 @@ flow: founder_salary, 120k per year, upon launch, for 10 years
 
 # From / to / until compact forms + birth/death refs
 flow: founder_vesting, 50000 per year, from Founder.birth, for 4 years   # from .birth
-flow: exit_bonus, 1 million, from year 2026   # one-time with from year (no duration => no period needed)
+flow: exit_bonus, 1 million, in year 2026   # one-time at a specific year
 flow: growth_phase, 30000 per year, from year 2026 until year 2030
 flow: bridge_loan, 25000 per year, from year 3, for 2 years   # small relative year
 
@@ -505,15 +505,24 @@ flow: one_time_setup, -15000, upon launch
 # More possessive and dot forms on flows
 flow: insurance_premium, -5000 per year, until Founder's death
 flow: inheritance, 300000, upon Founder.death
+
+# Earliest / latest, both spellings
+event: exit_window, earliest of launch and acquisition
+flow: exit_tranche, 15k per year, from exit_window, until year 2030
+event: FirstToDie, latest of (Founder.death, Venture.death)
+flow: survivor_note, 20k, upon FirstToDie
+flow: deferred_bonus, 5k, upon latest of (year 2028, year 2031)
 ```
 
-### Simulated Flows (103 events)
+### Simulated Flows (105 events)
 > Generated with: `generateFlowEngine(..., start_year=2025, horizon_years=20).drawFlows(seed=42)`
 
 | Name | Years | Events | Sample Amounts |
 |------|-------|--------|----------------|
 | bridge_loan | 2027–2028 | 2 | 25,000, 25,000 |
+| deferred_bonus | 2031 | 1 | 5,000 |
 | exit_bonus | 2026 | 1 | 1,000,000 |
+| exit_tranche | 2025–2030 | 6 | 15,000, 15,000, 15,000, 15,000, 15,000 |
 | founder_salary | 2025–2034 | 10 | 120,000, 120,000, 120,000, 120,000, 120,000 |
 | growth_phase | 2026–2030 | 5 | 30,000, 30,000, 30,000, 30,000, 30,000 |
 | initial_capital | 2025 | 1 | 2,500,000 |
@@ -521,7 +530,6 @@ flow: inheritance, 300000, upon Founder.death
 | office_rent | 2025–2044 | 20 | -12,000, -12,000, -12,000, -12,000, -12,000 |
 | one_time_setup | 2025 | 1 | -15,000 |
 | operating_budget | 2025–2027 | 3 | -50,000, -50,000, -50,000 |
-| post_acquisition | 2035–2039 | 5 | 100,000, 100,000, 100,000, 100,000, 100,000 |
 | r_and_d | 2025–2026 | 2 | -96,000, -96,000 |
 | retirement_income | 2030–2044 | 15 | 80,000, 80,000, 80,000, 80,000, 80,000 |
 | revenue_share | 2027–2044 | 18 | 10,000, 10,000, 10,000, 10,000, 10,000 |
@@ -531,6 +539,7 @@ flow: inheritance, 300000, upon Founder.death
 
 | Date | Name | Amount |
 |------|------|--------|
+| 2025-01-01 | exit_tranche | 15,000 |
 | 2025-01-01 | founder_salary | 120,000 |
 | 2025-01-01 | initial_capital | 2,500,000 |
 | 2025-01-01 | insurance_premium | -5,000 |
@@ -539,6 +548,7 @@ flow: inheritance, 300000, upon Founder.death
 | 2025-01-01 | operating_budget | -50,000 |
 | 2025-01-01 | r_and_d | -96,000 |
 | 2026-01-01 | exit_bonus | 1,000,000 |
+| 2026-01-01 | exit_tranche | 15,000 |
 | 2026-01-01 | founder_salary | 120,000 |
 | 2026-01-01 | growth_phase | 30,000 |
 | 2026-01-01 | insurance_premium | -5,000 |
@@ -546,6 +556,7 @@ flow: inheritance, 300000, upon Founder.death
 | 2026-01-01 | operating_budget | -50,000 |
 | 2026-01-01 | r_and_d | -96,000 |
 | 2027-01-01 | bridge_loan | 25,000 |
+| 2027-01-01 | exit_tranche | 15,000 |
 | 2027-01-01 | founder_salary | 120,000 |
 | 2027-01-01 | growth_phase | 30,000 |
 | 2027-01-01 | insurance_premium | -5,000 |
@@ -553,22 +564,26 @@ flow: inheritance, 300000, upon Founder.death
 | 2027-01-01 | operating_budget | -50,000 |
 | 2027-01-01 | revenue_share | 10,000 |
 | 2028-01-01 | bridge_loan | 25,000 |
+| 2028-01-01 | exit_tranche | 15,000 |
 | 2028-01-01 | founder_salary | 120,000 |
 | 2028-01-01 | growth_phase | 30,000 |
 | 2028-01-01 | insurance_premium | -5,000 |
 | 2028-01-01 | office_rent | -12,000 |
 | 2028-01-01 | revenue_share | 10,000 |
+| 2029-01-01 | exit_tranche | 15,000 |
 | 2029-01-01 | founder_salary | 120,000 |
 | 2029-01-01 | growth_phase | 30,000 |
 | 2029-01-01 | insurance_premium | -5,000 |
 | 2029-01-01 | office_rent | -12,000 |
 | 2029-01-01 | revenue_share | 10,000 |
+| 2030-01-01 | exit_tranche | 15,000 |
 | 2030-01-01 | founder_salary | 120,000 |
 | 2030-01-01 | growth_phase | 30,000 |
 | 2030-01-01 | insurance_premium | -5,000 |
 | 2030-01-01 | office_rent | -12,000 |
 | 2030-01-01 | retirement_income | 80,000 |
 | 2030-01-01 | revenue_share | 10,000 |
+| 2031-01-01 | deferred_bonus | 5,000 |
 | 2031-01-01 | founder_salary | 120,000 |
 | 2031-01-01 | insurance_premium | -5,000 |
 | 2031-01-01 | office_rent | -12,000 |
@@ -584,13 +599,6 @@ flow: inheritance, 300000, upon Founder.death
 | 2033-01-01 | office_rent | -12,000 |
 | 2033-01-01 | retirement_income | 80,000 |
 | 2033-01-01 | revenue_share | 10,000 |
-| 2034-01-01 | founder_salary | 120,000 |
-| 2034-01-01 | insurance_premium | -5,000 |
-| 2034-01-01 | office_rent | -12,000 |
-| 2034-01-01 | retirement_income | 80,000 |
-| 2034-01-01 | revenue_share | 10,000 |
-| 2035-01-01 | insurance_premium | -5,000 |
-| 2035-01-01 | office_rent | -12,000 |
-| ... | (43 more events) | ... |
+| ... | (45 more events) | ... |
 
 </details>
