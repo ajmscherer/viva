@@ -409,6 +409,48 @@ def test_in_year_one_time_flow():
         ]
 
 
+def test_death_before_start_emits_nothing():
+    """Until a death, or for life, does not pay a year after that death."""
+    source = """
+    life: Alexandre, man, born 1970
+    flow: FR_social_security_Alexandre, 24720 per year, from year 2035, until Alexandre's death
+    """
+    engine = generateFlowEngine(source, start_year=2026, horizon_years=40)
+
+    def years(death):
+        return [event["date"].year for event in engine.getFlows(Alexandre_death=death)]
+
+    assert years(2034) == []
+    assert years(2035) == [2035]
+    assert years(2036) == [2035, 2036]
+    paid = engine.getFlows(Alexandre_death=2035)
+    assert paid[0]["amount"] == 24720.0
+
+    for_life = """
+    life: Alexandre, man, born 1970
+    flow: pension, 1000 per year, from year 2035, for life
+    """
+    life_engine = generateFlowEngine(for_life, start_year=2026, horizon_years=20)
+    assert [
+        event["date"].year for event in life_engine.getFlows(Alexandre_death=2034)
+    ] == []
+    assert [
+        event["date"].year for event in life_engine.getFlows(Alexandre_death=2036)
+    ] == [2035, 2036]
+
+    until_death = """
+    life: Alexandre, man, born 1970
+    flow: savings, 1000 per year, until Alexandre's death
+    """
+    open_engine = generateFlowEngine(until_death, start_year=2026, horizon_years=5)
+    assert [
+        event["date"].year for event in open_engine.getFlows(Alexandre_death=2025)
+    ] == []
+    assert [
+        event["date"].year for event in open_engine.getFlows(Alexandre_death=2026)
+    ] == [2026]
+
+
 def test_bare_from_year_rejected_for_one_time_flow():
     """Bare 'from year YYYY' without recurrence/range is rejected."""
     import pytest

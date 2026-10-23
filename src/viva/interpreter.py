@@ -708,8 +708,7 @@ def generateFlowEngine(
                         if life_name is None and lives:
                             life_name = list(lives.keys())[0]
                         if life_name in deaths:
-                            dy = deaths[life_name]
-                            return max(dy, s_year)
+                            return deaths[life_name]
                         return s_year + 100
                     if "years" in m:
                         return s_year + m["years"] - 1
@@ -724,7 +723,7 @@ def generateFlowEngine(
                         return tgt
                     if m.get("attr") == "death":
                         if isinstance(tgt, str) and tgt in deaths:
-                            return max(deaths[tgt], s_year)
+                            return deaths[tgt]
                         return None
                     elif m.get("attr") == "birth":
                         if isinstance(tgt, str) and tgt in lives:
@@ -733,7 +732,7 @@ def generateFlowEngine(
                     if isinstance(tgt, str) and tgt in realized:
                         return realized[tgt]
                     if isinstance(tgt, str) and tgt in deaths:
-                        return max(deaths[tgt], s_year)
+                        return deaths[tgt]
             return None
 
         for flow in program.flows:
