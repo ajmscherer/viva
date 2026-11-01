@@ -40,14 +40,19 @@ aggregate_time = ("earliest" | "latest") "of" time_list
 time_list      = simple ("and" simple)+
                | "(" simple ("," simple)+ ")"
                | "(" simple ("," simple)* ","? "and" simple ")"
-simple         = event_name | life_ref | "year" year
+simple         = event_name | life_ref | year_spec
                ; at least two members. Commas are legal only inside the parentheses.
 relative_future = "in" "the" "next" number "years"
-absolute_year   = "in" year | "year" year
+absolute_year   = "in" year | "in" year_spec | year_spec
 at_age          = "at" "age" number
 after_event     = ("in" number "years" | number "years") "after" (event_name | life_ref)
 starting_at_age = "starting" "at" "age" number
-year            = number   ; MVP: bare number. If <100 treated as relative offset from start_year (year N = start_year + N-1). Absolute 4-digit years kept as-is. Full date precision deferred.
+year            = number   ; birth years, and bare "in 2028". A birth year stays a calendar year.
+year_spec       = "plan" "year" number | "year" number
+               ; plan year N is always the Nth year of the run, N from 1 to 100
+               ; (start_year + N - 1), including plan year 100.
+               ; year N below 100 is still a plan year, so older programs keep running.
+               ; year N of 100 or more is a calendar year, such as year 2035.
 probability    = "uniform annual probability" number "%" | "with probability" number "%" | ...
 ```
 
@@ -85,6 +90,7 @@ flow: saving, 1k per month
 flow: insurance, 1m, upon Paul.death
 flow: allowance, 5k annually, from Paul's birth
 flow: payout, 1m, from year 2027 until year 2029
+flow: phase, 1k per year, from plan year 3 to plan year 5
 flow: bonus, 10k, upon earliest of sale and ipo
 event: FirstToDie, latest of (John's death, Lucy's death, and Marcia's death)
 flow: big, 3 million per year
@@ -105,7 +111,7 @@ whitespace     = (space | tab | newline | comment)+
 - Probabilities: "uniform annual probability N%", "probability 5% per year", "probability 100%". Richer distributions later?
 - Multiple lives: Reference attributes (Paul.death / Paul's death, Baby.birth / Baby's birth), scoped age like "at age 18 for Child". Birth is deterministic (exact born year); death is stochastic (mortality table).
 - Time model: Currently discrete years (MVP). Finer granularity + continuous later.
-- Relative years: Numbers <100 in "year N" contexts are relative offsets (`year N` = start_year + (N-1)).
+- Plan years: `plan year N` (N from 1 to 100) is the Nth year of the run (`start_year + (N-1)`). A bare `year N` below 100 is still that plan year. A bare `year N` of 100 or more, such as `year 2035`, is a calendar year. A birth year stays a calendar year. `plan year 2035` is rejected.
 - "per month" / periods (MVP): Grammar accepts "per month", "per year". Interpreter emits one yearly entry (Jan 1) per recurrence year. "until 100k total" (cumulative cap) and "for life" also appear in examples and must be supported in duration.
 - "until 100k total" and "for life": Extend duration production beyond "for N years" | "until event".
 - Identifiers: Case sensitive? Reserved words?
@@ -139,6 +145,9 @@ mindmap
       date
         year, MVP simplification
           bare year e.g. 2005 or 2028
+          plan year N is the Nth year of the run
+          year 2035 is a calendar year
+          a bare year below 100 is still a plan year
           resolves to 1 January of that year
           full dates, natural language, and month or day warnings are deferred. See roadmap
     Event Declaration Details
@@ -167,7 +176,7 @@ mindmap
         recurring period
       duration and windows, MVP
         for N years, for life, until an event, or until N k or m total
-        from year YYYY, for N years, until year YYYY, or to year YYYY
+        from year YYYY, from plan year N, for N years, until year YYYY, or to year YYYY
         from or until earliest of several times
         from or until latest of several times
         after N years, for M years
@@ -226,7 +235,7 @@ p2 = LarkParser(grammar=my_custom_grammar)
 ```
 
 ### Characteristics (MVP)
-- Year-only dates (`year` terminal = 1-4 digits). Numbers <100 in year contexts are relative offsets from `start_year` (`year N` → `start_year + (N-1)`).
+- Year-only dates (`year` terminal = 1-4 digits). `plan year N` is the Nth year of the run for N from 1 to 100 (`start_year + (N-1)`). A bare `year N` below 100 is still that plan year. A bare `year N` of 100 or more is a calendar year. A birth year stays a calendar year.
 - Events are flexible: time window and/or probability (in either order). Time windows support life birth/death refs (including `'s` possessive) and "N years after".
 - Amounts can be followed directly by period: `150k per year`, `1k per month`, `3 million`, `2 trillion`.
 - Flows support chained modifiers: `upon`/`from`/`until`/`after` life_ref.death or .birth (or 's form), compact `from year X to/until year Y`.
@@ -261,7 +270,7 @@ time_window: aggregate_time
            | life_ref
 
 relative_future: "in" "the" "next" NUMBER "years"
-absolute_year: "in" year | "year" year
+absolute_year: "in" year | "in" year_spec | year_spec
 at_age: "at" "age" NUMBER
 after_event: in_after | bare_after
 in_after: "in" NUMBER "years" "after" after_target
@@ -278,7 +287,7 @@ flow_decl: "flow" ":" NAME "," flow_amount ( "," flow_modifier )*
 flow_amount: SIGNED_NUMBER UNIT? frequency?
 flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | from_to_mod | from_mod | after_mod | to_mod | in_year_mod
 
-in_year_mod: "in" year | "in" "year" year | "year" year
+in_year_mod: "in" year | "in" year_spec | year_spec
 
 upon_mod: "upon" upon_target
 upon_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
@@ -287,7 +296,7 @@ BIRTH: "birth"
 APOS_S: "'s"
 
 until_mod: "until" until_target
-until_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH | total_target | "year" year
+until_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH | total_target | year_spec
 total_target: NUMBER "total" | NUMBER UNIT "total"
 
 for_mod: "for" for_target
@@ -299,18 +308,18 @@ starting_mod: "starting" "at" "age" NUMBER
 from_mod: "from" from_target
 from_target: from_year | from_death | from_birth | aggregate_time | from_event
 from_event: NAME
-from_year: "year" year
+from_year: year_spec
 from_death: dot_death | apos_death
 from_birth: dot_birth | apos_birth
 dot_death: NAME "." DEATH
 apos_death: NAME APOS_S DEATH
 dot_birth: NAME "." BIRTH
 apos_birth: NAME APOS_S BIRTH
-from_to_mod: "from" "year" year "to" "year" year
-from_until_mod: "from" "year" year "until" "year" year
+from_to_mod: "from" year_spec "to" year_spec
+from_until_mod: "from" year_spec "until" year_spec
 after_mod: "after" NUMBER "years"
 
-to_mod: "to" "year" year
+to_mod: "to" year_spec
 
 life_ref: NAME "." (DEATH | BIRTH) | NAME APOS_S (DEATH | BIRTH)
 
@@ -321,7 +330,7 @@ and_list: simple_time ("and" simple_time)+
 paren_list: "(" simple_time paren_tail+ ")"
 paren_tail: "," "and" simple_time | "," simple_time | "and" simple_time
 simple_time: life_ref | year_point | NAME
-year_point: "year" year
+year_point: year_spec
 
 MONTHLY: "monthly"
 YEARLY: "annually"
@@ -330,6 +339,9 @@ per_year: "per" "year"
 frequency: per_month | per_year | MONTHLY | YEARLY
 
 year: YEAR
+year_spec: plan_year | calendar_year
+plan_year: "plan" "year" YEAR
+calendar_year: "year" YEAR
 NAME: /[a-zA-Z0-9_][a-zA-Z0-9_]*/
 YEAR: /\d{1,4}/
 NUMBER: /\d+(?:[_,](?=\d)\d+)*(\.\d+(?:[_,](?=\d)\d+)*)?/

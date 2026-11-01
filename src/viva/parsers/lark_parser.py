@@ -156,6 +156,7 @@ class LarkParser(Parser):
                     "bad number literal" in msg
                     or "amount format" in msg
                     or "separators" in msg
+                    or msg.startswith("plan year")
                 ):
                     raise ValueError(msg) from None
             raise
@@ -167,14 +168,17 @@ class LarkParser(Parser):
                 "bad number literal" in msg
                 or "amount format" in msg
                 or "separators" in msg
+                or msg.startswith("plan year")
             ):
                 raise ValueError(msg) from None
             raise
-        # Enforce that recurring durations require explicit period (per year/month)
+        # A repeating duration needs per year or per month. On a one-time flow,
+        # upon plus until is a guard: pay only when the trigger is on or before that time.
         for f in prog.flows:
+            has_upon = any(m.get("kind") == "upon" for m in f.modifiers)
             has_recurring_duration = any(
                 m.get("kind") in ("for", "after_years", "starting_at_age")
-                or (m.get("kind") == "until" and not m.get("is_total"))
+                or (m.get("kind") == "until" and not m.get("is_total") and not has_upon)
                 for m in f.modifiers
             )
             if has_recurring_duration and f.period is None:
@@ -202,6 +206,33 @@ class LarkParser(Parser):
         (call .pretty() on the result).
         """
         return self._lark.parse(source)
+
+
+def _split_year(value: Any) -> tuple[int, bool]:
+    """A spelled plan year is marked. A bare year stays an int for the old rule."""
+    if isinstance(value, dict) and value.get("plan") is True:
+        return int(value["year"]), True
+    return int(value), False
+
+
+def _year_node(kind: str, value: Any) -> dict:
+    year, plan = _split_year(value)
+    node = {"kind": kind, "year": year}
+    if plan:
+        node["plan"] = True
+    return node
+
+
+def _year_span(from_yr: Any, to_yr: Any) -> list[dict]:
+    start, start_plan = _split_year(from_yr)
+    end, end_plan = _split_year(to_yr)
+    from_mod: dict = {"kind": "from_year", "year": start}
+    until_mod: dict = {"kind": "until", "target": end, "is_year": True}
+    if start_plan:
+        from_mod["plan"] = True
+    if end_plan:
+        until_mod["plan"] = True
+    return [from_mod, until_mod]
 
 
 @v_args(inline=True)
@@ -269,7 +300,7 @@ class _VivaTransformer(Transformer):
         return {"kind": "relative_future", "years": int(n)}
 
     def absolute_year(self, yr):
-        return {"kind": "absolute_year", "year": int(yr)}
+        return _year_node("absolute_year", yr)
 
     def person_age(self, *parts):
         # NAME APOS_S "age" NUMBER
@@ -419,6 +450,8 @@ class _VivaTransformer(Transformer):
         if len(parts) == 1:
             p = parts[0]
             if isinstance(p, dict):
+                if p.get("plan") is True:
+                    return {"target": int(p["year"]), "is_year": True, "plan": True}
                 # total cap, or earliest/latest
                 return p
             if isinstance(p, int):
@@ -518,11 +551,21 @@ class _VivaTransformer(Transformer):
     def simple_time(self, node):
         return self._member(node)
 
+    def plan_year(self, *parts):
+        year = int(parts[-1])
+        if year < 1 or year > 100:
+            hint = f" Write year {year} for a calendar year." if year >= 100 else ""
+            raise ValueError(f"plan year must be from 1 to 100 (got {year}).{hint}")
+        return {"plan": True, "year": year}
+
+    def calendar_year(self, *parts):
+        return int(parts[-1])
+
     def year_point(self, yr):
-        return {"kind": "year", "year": int(yr)}
+        return _year_node("year", yr)
 
     def from_year(self, yr):
-        return {"kind": "from_year", "year": yr}
+        return _year_node("from_year", yr)
 
     def from_target(self, tgt):
         return tgt
@@ -543,25 +586,23 @@ class _VivaTransformer(Transformer):
         return {"kind": "from_death", "target": str(name), "attr": "death"}
 
     def from_to_mod(self, from_yr, to_yr):
-        return [
-            {"kind": "from_year", "year": from_yr},
-            {"kind": "until", "target": to_yr, "is_year": True},
-        ]
+        return _year_span(from_yr, to_yr)
 
     def from_until_mod(self, from_yr, to_yr):
-        return [
-            {"kind": "from_year", "year": from_yr},
-            {"kind": "until", "target": to_yr, "is_year": True},
-        ]
+        return _year_span(from_yr, to_yr)
 
     def after_mod(self, n):
         return {"kind": "after_years", "years": int(n)}
 
     def in_year_mod(self, yr):
-        return {"kind": "in_year", "year": yr}
+        return _year_node("in_year", yr)
 
     def to_mod(self, yr):
-        return {"kind": "until", "target": yr, "is_year": True}
+        year, plan = _split_year(yr)
+        mod = {"kind": "until", "target": year, "is_year": True}
+        if plan:
+            mod["plan"] = True
+        return mod
 
     def life_ref(self, *parts):
         name = str(parts[0])

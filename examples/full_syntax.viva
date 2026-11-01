@@ -25,7 +25,7 @@ flow: founder_salary, 120k per year, upon launch, for 10 years
 flow: founder_vesting, 50000 per year, from Founder.birth, for 4 years   # from .birth
 flow: exit_bonus, 1 million, in year 2026   # one-time at a specific year
 flow: growth_phase, 30000 per year, from year 2026 until year 2030
-flow: bridge_loan, 25000 per year, from year 3, for 2 years   # small relative year
+flow: bridge_loan, 25000 per year, from year 3, for 2 years   # year 3 is a plan year, the same as plan year 3
 
 # Until variants (total with word, year)
 flow: r_and_d, -8000 per month, upon launch, until 200 thousand total   # word total + per month

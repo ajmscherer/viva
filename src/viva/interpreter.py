@@ -71,10 +71,10 @@ class FlowEngine:
 
 
 def _walk_year_members(node, resolve) -> None:
-    """Resolve relative years stored on earliest/latest members."""
+    """Resolve plan years stored on earliest/latest members."""
     if isinstance(node, dict):
         if node.get("kind") == "year" and isinstance(node.get("year"), int):
-            node["year"] = resolve(node["year"])
+            node["year"] = resolve(node["year"], bool(node.pop("plan", False)))
         for value in node.values():
             _walk_year_members(value, resolve)
     elif isinstance(node, list):
@@ -281,9 +281,10 @@ def generateFlowEngine(
     program: Program = parse(source)
     _validate_program(program)
 
-    # Resolve relative years (deterministic)
-    def _resolve_year(y):
-        if isinstance(y, int) and y < 100:
+    # `plan year N` and a bare year below 100 are start_year + (N - 1).
+    # A bare year of 100 or more stays a calendar year.
+    def _resolve_year(y, plan=False):
+        if isinstance(y, int) and (plan or y < 100):
             return start_year + (y - 1)
         return y
 
@@ -291,15 +292,15 @@ def generateFlowEngine(
         _walk_year_members(ev.time_window, _resolve_year)
         if ev.time_window and ev.time_window.get("kind") == "absolute_year":
             y = ev.time_window.get("year")
-            ev.time_window["year"] = _resolve_year(y)
+            ev.time_window["year"] = _resolve_year(y, bool(ev.time_window.pop("plan", False)))
 
     for fl in program.flows:
         _walk_year_members(fl.modifiers, _resolve_year)
         for m in fl.modifiers:
             if m.get("kind") in ("from_year", "in_year"):
-                m["year"] = _resolve_year(m.get("year"))
+                m["year"] = _resolve_year(m.get("year"), bool(m.pop("plan", False)))
             elif m.get("kind") == "until" and m.get("is_year"):
-                m["target"] = _resolve_year(m.get("target"))
+                m["target"] = _resolve_year(m.get("target"), bool(m.pop("plan", False)))
 
     # Create Life objects
     life_objs: dict[str, Life] = {}

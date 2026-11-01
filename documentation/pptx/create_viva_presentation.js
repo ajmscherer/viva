@@ -73,7 +73,8 @@ const examples = [
     description: "A family of three planning for childbirth, K-12 education, college tuition, housing, childcare, and life insurance across multiple lives. Shows complex event timing and multi-life interactions.",
     image: "images/family.jpg",
     code: "life: Jordan, person, born 1990\nlife: Spouse, person, born 1992\nlife: Child, person, born 2028\n\nevent: child_birth, in 2028, probability 100%\nevent: child_college, at age 18   # MVP simplified (full 'for Child' deferred)\n\nflow: childcare, -25k per year, upon child_birth, for 5 years\nflow: college_tuition, -50k per year, upon child_college, for 4 years
-// Also: birth refs, \'s possessive, relative years, earliest of, and latest of (...).
+// Also: birth refs, \'s possessive, plan year, earliest of, and latest of (...).
+// plan year N is the Nth year of the run. A bare year below 100 is still a plan year. year 2035 is a calendar year.
   },
   {
     id: "business",

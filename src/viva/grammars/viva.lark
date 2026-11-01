@@ -23,7 +23,7 @@ time_window: aggregate_time
            | person_age
 
 relative_future: "in" "the" "next" NUMBER "years"
-absolute_year: "in" year | "year" year
+absolute_year: "in" year | "in" year_spec | year_spec
 at_age: "at" "age" NUMBER
       | "at" person_age
 after_event: in_after | bare_after
@@ -43,7 +43,7 @@ flow_decl: "flow" ":" NAME "," flow_amount ( "," flow_modifier )*
 flow_amount: SIGNED_NUMBER UNIT? frequency?
 flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | from_to_mod | from_mod | after_mod | to_mod | in_year_mod
 
-in_year_mod: "in" year | "in" "year" year | "year" year
+in_year_mod: "in" year | "in" year_spec | year_spec
 
 upon_mod: "upon" upon_target
 upon_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
@@ -52,7 +52,7 @@ BIRTH: "birth"
 APOS_S: "'s"
 
 until_mod: "until" until_target
-until_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH | total_target | "year" year
+until_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH | total_target | year_spec
 total_target: NUMBER "total" | NUMBER UNIT "total"
 
 for_mod: "for" for_target
@@ -64,18 +64,18 @@ starting_mod: "starting" "at" "age" NUMBER
 from_mod: "from" from_target
 from_target: from_year | from_death | from_birth | aggregate_time | from_event
 from_event: NAME
-from_year: "year" year
+from_year: year_spec
 from_death: dot_death | apos_death
 from_birth: dot_birth | apos_birth
 dot_death: NAME "." DEATH
 apos_death: NAME APOS_S DEATH
 dot_birth: NAME "." BIRTH
 apos_birth: NAME APOS_S BIRTH
-from_to_mod: "from" "year" year "to" "year" year
-from_until_mod: "from" "year" year "until" "year" year
+from_to_mod: "from" year_spec "to" year_spec
+from_until_mod: "from" year_spec "until" year_spec
 after_mod: "after" NUMBER "years"
 
-to_mod: "to" "year" year
+to_mod: "to" year_spec
 
 life_ref: NAME "." (DEATH | BIRTH) | NAME APOS_S (DEATH | BIRTH)
 
@@ -86,7 +86,7 @@ and_list: simple_time ("and" simple_time)+
 paren_list: "(" simple_time paren_tail+ ")"
 paren_tail: "," "and" simple_time | "," simple_time | "and" simple_time
 simple_time: life_ref | year_point | NAME
-year_point: "year" year
+year_point: year_spec
 
 MONTHLY: "monthly"
 YEARLY: "annually"
@@ -95,6 +95,9 @@ per_year: "per" "year"
 frequency: per_month | per_year | MONTHLY | YEARLY
 
 year: YEAR
+year_spec: plan_year | calendar_year
+plan_year: "plan" "year" YEAR
+calendar_year: "year" YEAR
 NAME: /[a-zA-Z0-9_][a-zA-Z0-9_]*/
 YEAR: /\d{1,4}/
 NUMBER: /\d+(?:[_,](?=\d)\d+)*(\.\d+(?:[_,](?=\d)\d+)*)?/

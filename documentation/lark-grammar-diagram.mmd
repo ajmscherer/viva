@@ -11,7 +11,11 @@ mindmap
       life_type
         ["man, woman, person, or NAME"]
       year
-        YEAR
+        ["YEAR, a birth year, which stays a calendar year"]
+      year_spec
+        ["plan year N is always a plan year, from 1 to 100"]
+        ["year N below 100 is still a plan year"]
+        ["year N of 100 or more is a calendar year"]
     Event Declarations
       event_decl
         ["event : NAME , then one or more event details"]
@@ -24,7 +28,7 @@ mindmap
         relative_future
           ["in the next NUMBER years"]
         absolute_year
-          ["in year, or year YEAR"]
+          ["in YEAR, in plan year N, plan year N, or year YEAR"]
         at_age
           ["at age NUMBER"]
         after_event
@@ -50,11 +54,11 @@ mindmap
       until_mod
         ["until until_target"]
       until_target
-        ["aggregate_time, NAME, year YEAR, or NUMBER UNIT total"]
+        ["aggregate_time, NAME, plan year N, year YEAR, or NUMBER UNIT total"]
       from_mod
         ["from from_target"]
       from_target
-        ["year YEAR, birth, death, aggregate_time, or an event name"]
+        ["plan year N, year YEAR, birth, death, aggregate_time, or an event name"]
       for_mod
         ["for for_target"]
       for_target
@@ -65,7 +69,7 @@ mindmap
         ["month or year"]
     Terminals and Lexer
       ["NAME: letter or underscore, then letters, digits, underscore"]
-      ["YEAR: four digits"]
+      ["YEAR: 1 to 4 digits"]
       ["NUMBER: digits with an optional decimal"]
       ["SIGNED_NUMBER: optional sign, then a number"]
       ["UNIT: k or m, and the larger number words"]

@@ -21,8 +21,9 @@ Newer syntax also supports:
 - Possessive: `Paul's death`, `Baby's birth`
 - Birth references: `upon X.birth`, `N years after X's birth`, or direct `event: foo, X's birth`
 - Compact ranges: `from year 2027 to year 2029` or `from year 2027 until year 2029`
+- One-time guard: `upon Alex's death, until plan year 20` pays in the year of death only when that year is on or before plan year 20. A later death pays nothing. A premium that should also stop at the term uses `until earliest of Alex's death and plan year 20`. The older `until year 20` still works.
 - Earliest and latest: `upon earliest of sale and ipo`, `latest of (John's death, Lucy's death, and Marcia's death)`. A bare `year` always counts. Members that do not occur are skipped.
-- Relative years: `from year 3` (when <100, treated as start_year + (N-1))
+- Plan years: `plan year 10` is the 10th year of the run (`start_year + 9`), including when the number is 100. `year 2035` is the calendar year 2035. A bare `year` below 100, such as `from year 3`, is still a plan year. A birth year stays a calendar year.
 - Big numbers: `3 million`, `4.2 thousand`, `2 trillion`, `1B`, `5m` (case-insensitive)
 - Late births: a life born after `start_year` can still die randomly (sampling starts at birth year)
 
@@ -42,7 +43,7 @@ The interpreter turns this into a Python function that returns a flat list of da
 - `AI - transcripts/` — Conversation logs and research notes. (Historical transcripts may reference prior private files.)
 - `AI - transcripts/` — Conversation logs and research notes.
 - `src/viva/`:
-  - `grammars/viva.lark` — The Lark grammar definition (source of truth for the language syntax; supports birth/death refs with `.` and `'s`, compact from-to/until, relative years, big number words).
+  - `grammars/viva.lark` — The Lark grammar definition (source of truth for the language syntax; supports birth/death refs with `.` and `'s`, compact from-to/until, `plan year`, big number words).
   - `life.py` — Life and Table objects, mortality tables (SSA_2023, 2017 CSO), `get_available_tables()`, `generate_random_death_year` (respects birth year even if after `start_year`).
   - `nodes.py` — Backend-independent AST (`Program`, `LifeDecl` with `birth_year`, modifiers with `attr` for death/birth).
   - `parsers/base.py` — Abstract `Parser` + `ParseTree` protocol.
@@ -56,10 +57,10 @@ The interpreter turns this into a Python function that returns a flat list of da
 MVP interpreter is functional:
 
 - Lives with birth year + optional mortality table (SSA 2023, 2017 CSO).
-- Events with time windows (absolute/relative years, at age, after event/life birth/death) and probabilities.
+- Events with time windows (`plan year`, calendar years, at age, after event/life birth/death) and probabilities.
 - Flows with amounts (including k/m/thousand/million/billion/trillion words), periods ("annually", "per year", etc.), and modifiers (upon, from/to/until year or life.death/birth, for years/life, after years, starting at age).
 - Compact syntax: `from year 2027 to year 2029`, `N years after X's birth`, `earliest of` / `latest of` (with `and`, or commas inside parentheses).
-- Relative small years (<100): `from year 3` with `start_year=2026` → 2028.
+- Plan years: `plan year 3` and `from year 3` with `start_year=2026` both start in 2028. `year 2035` stays 2035.
 - Death sampling respects birth year (late-born lives still die randomly per their q_x).
 - Deterministic + stochastic (Monte-Carlo) via `generateFlowEngine(source, ...)` (returns FlowEngine with .params, .param_distribs, .getFlows, .drawParamRealization, .drawFlows for reproducible statistical checks).
 - Output: flat list of `{'date': date(year,1,1), 'name', 'amount', 'currency':'USD'}`.
