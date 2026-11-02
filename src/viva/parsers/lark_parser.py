@@ -503,8 +503,13 @@ class _VivaTransformer(Transformer):
         n = parts[0]
         return {"years": int(n)}
 
-    def starting_mod(self, n):
-        return {"kind": "starting_at_age", "age": float(n)}
+    def starting_mod(self, *parts):
+        for part in parts:
+            if isinstance(part, dict):
+                named = dict(part)
+                named["kind"] = "starting_at_age"
+                return named
+        return {"kind": "starting_at_age", "age": float(parts[-1])}
 
     def from_mod(self, tgt):
         if isinstance(tgt, dict) and tgt.get("kind") in ("earliest", "latest"):

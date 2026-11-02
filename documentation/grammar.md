@@ -304,6 +304,8 @@ for_target: NUMBER "years" | LIFE
 LIFE: "life"
 
 starting_mod: "starting" "at" "age" NUMBER
+            | "starting" "at" person_age
+person_age: NAME APOS_S "age" NUMBER
 
 from_mod: "from" from_target
 from_target: from_year | from_death | from_birth | aggregate_time | from_event

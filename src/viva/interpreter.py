@@ -215,6 +215,8 @@ def _validate_program(program: Program) -> None:
                 referenced_events.add(tgt)
             elif kind == "from_event" and isinstance(tgt, str):
                 referenced_events.add(tgt)
+            elif kind == "starting_at_age" and isinstance(tgt, str):
+                referenced_lives.add(tgt)
             _collect_aggregate_refs(m, referenced_lives, referenced_events)
 
     # Report errors
@@ -690,8 +692,13 @@ def generateFlowEngine(
                 starts = [s + after for s in starts]
             for m in flow.modifiers:
                 if m["kind"] == "starting_at_age":
-                    if lives:
+                    target = m.get("target")
+                    life = None
+                    if isinstance(target, str):
+                        life = lives.get(target)
+                    elif lives:
                         life = list(lives.values())[0]
+                    if life is not None:
                         birth = getattr(life, "birth_year", getattr(life, "born", 0))
                         offset_y = birth + int(m["age"])
                         starts = [max(s, offset_y) for s in starts]
