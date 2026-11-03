@@ -16,6 +16,7 @@ Parser interface defined in base.py.
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -146,7 +147,7 @@ class LarkParser(Parser):
 
     def parse(self, source: str) -> Program:
         """Parse Viva source using Lark and return the Program AST."""
-        tree = self._lark.parse(source)
+        tree = self._lark.parse(_compose_source(source))
         try:
             prog = self._transformer.transform(tree)
         except VisitError as e:
@@ -205,7 +206,17 @@ class LarkParser(Parser):
         Useful for debugging and for displaying syntactic trees
         (call .pretty() on the result).
         """
-        return self._lark.parse(source)
+        return self._lark.parse(_compose_source(source))
+
+
+def _compose_source(source: str) -> str:
+    """Compose letters before lexing so a decomposed accent matches its NFC form."""
+    return unicodedata.normalize("NFC", source)
+
+
+def _delimited_name(tok: Any) -> str:
+    """Drop the quote or bracket pair and store the interior in NFC."""
+    return unicodedata.normalize("NFC", str(tok)[1:-1])
 
 
 def _split_year(value: Any) -> tuple[int, bool]:
@@ -630,8 +641,14 @@ class _VivaTransformer(Transformer):
         return "life"
 
     # Terminals
-    def NAME(self, tok):
+    def BARE_NAME(self, tok):
         return str(tok)
+
+    def QUOTED_NAME(self, tok):
+        return _delimited_name(tok)
+
+    def BRACKET_NAME(self, tok):
+        return _delimited_name(tok)
 
     def YEAR(self, tok):
         return int(tok)

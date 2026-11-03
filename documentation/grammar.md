@@ -20,7 +20,7 @@ life_decl      = "life:" life_name "," life_type "," "born" year ( "," mortality
 life_name      = identifier
 life_type      = "man" | "woman" | "person" | identifier   ; extensible
 year           = YEAR
-mortality      = "mortality" "=" NAME   ; e.g. mortality=SSA_2023
+mortality      = "mortality" "=" name   ; e.g. mortality=SSA_2023
 ; if omitted, default "SSA_2023" is assigned during parsing
 ; mortality table is used for death probability in the interpreter (future)
 ```
@@ -80,7 +80,15 @@ event_ref      = identifier
 life_ref       = identifier
 signed_number  = ("+" | "-")? number
 number         = digit+ ("." digit+)?
-identifier     = [a-zA-Z_][a-zA-Z0-9_]*
+identifier     = bare_name | quoted_name | bracket_name
+bare_name      = [a-zA-Z0-9_][a-zA-Z0-9_]*
+quoted_name    = '"' interior '"'
+bracket_name   = "[" interior "]"
+; interior starts and ends with a Unicode letter, digit, or underscore.
+; A space, an apostrophe (' or ’), or a hyphen may sit between those characters.
+; A quote, a square bracket, a newline, or another symbol is not allowed.
+; The delimiters are not stored. Either delimiter around the same interior is
+; the same name, in Unicode NFC. A bare name is unchanged.
 ```
 
 Examples:
@@ -198,7 +206,8 @@ mindmap
       number
         digits with optional decimal part
       identifier
-        letter or underscore, then alphanumeric
+        bare name, or the same interior in quotes or square brackets
+        spaces, accents, and other letters only inside the delimiters
     Whitespace and Comments
       comment starts with hash
       whitespace includes spaces, tabs, newlines, comments
@@ -250,15 +259,15 @@ start: program
 program: declaration+
 declaration: life_decl | event_decl | flow_decl
 
-life_decl: "life" ":" NAME "," life_type "," "born" year ( "," mortality )?
-life_type: MAN | WOMAN | PERSON | NAME
+life_decl: "life" ":" name "," life_type "," "born" year ( "," mortality )?
+life_type: MAN | WOMAN | PERSON | name
 MAN: "man"
 WOMAN: "woman"
 PERSON: "person"
 
-mortality: "mortality" "=" NAME
+mortality: "mortality" "=" name
 
-event_decl: "event" ":" NAME ( "," event_detail )+
+event_decl: "event" ":" name ( "," event_detail )+
 event_detail: time_window | probability
 
 time_window: aggregate_time
@@ -275,14 +284,14 @@ at_age: "at" "age" NUMBER
 after_event: in_after | bare_after
 in_after: "in" NUMBER "years" "after" after_target
 bare_after: NUMBER "years" "after" after_target
-after_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
+after_target: aggregate_time | name | name "." DEATH | name "." BIRTH | name APOS_S DEATH | name APOS_S BIRTH
 starting_at_age: "starting" "at" "age" NUMBER
 
 probability: "uniform" "annual" "probability" NUMBER "%"
            | "probability" NUMBER "%" ("per" "year")?
            | "with" "probability" NUMBER "%"
 
-flow_decl: "flow" ":" NAME "," flow_amount ( "," flow_modifier )*
+flow_decl: "flow" ":" name "," flow_amount ( "," flow_modifier )*
 
 flow_amount: SIGNED_NUMBER UNIT? frequency?
 flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | from_to_mod | from_mod | after_mod | to_mod | in_year_mod
@@ -290,13 +299,13 @@ flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | 
 in_year_mod: "in" year | "in" year_spec | year_spec
 
 upon_mod: "upon" upon_target
-upon_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH
+upon_target: aggregate_time | name | name "." DEATH | name "." BIRTH | name APOS_S DEATH | name APOS_S BIRTH
 DEATH: "death"
 BIRTH: "birth"
 APOS_S: "'s"
 
 until_mod: "until" until_target
-until_target: aggregate_time | NAME | NAME "." DEATH | NAME "." BIRTH | NAME APOS_S DEATH | NAME APOS_S BIRTH | total_target | year_spec
+until_target: aggregate_time | name | name "." DEATH | name "." BIRTH | name APOS_S DEATH | name APOS_S BIRTH | total_target | year_spec
 total_target: NUMBER "total" | NUMBER UNIT "total"
 
 for_mod: "for" for_target
@@ -305,25 +314,25 @@ LIFE: "life"
 
 starting_mod: "starting" "at" "age" NUMBER
             | "starting" "at" person_age
-person_age: NAME APOS_S "age" NUMBER
+person_age: name APOS_S "age" NUMBER
 
 from_mod: "from" from_target
 from_target: from_year | from_death | from_birth | aggregate_time | from_event
-from_event: NAME
+from_event: name
 from_year: year_spec
 from_death: dot_death | apos_death
 from_birth: dot_birth | apos_birth
-dot_death: NAME "." DEATH
-apos_death: NAME APOS_S DEATH
-dot_birth: NAME "." BIRTH
-apos_birth: NAME APOS_S BIRTH
+dot_death: name "." DEATH
+apos_death: name APOS_S DEATH
+dot_birth: name "." BIRTH
+apos_birth: name APOS_S BIRTH
 from_to_mod: "from" year_spec "to" year_spec
 from_until_mod: "from" year_spec "until" year_spec
 after_mod: "after" NUMBER "years"
 
 to_mod: "to" year_spec
 
-life_ref: NAME "." (DEATH | BIRTH) | NAME APOS_S (DEATH | BIRTH)
+life_ref: name "." (DEATH | BIRTH) | name APOS_S (DEATH | BIRTH)
 
 aggregate_time: "earliest" "of" time_list -> agg_earliest
               | "latest" "of" time_list -> agg_latest
@@ -331,7 +340,7 @@ time_list: and_list | paren_list
 and_list: simple_time ("and" simple_time)+
 paren_list: "(" simple_time paren_tail+ ")"
 paren_tail: "," "and" simple_time | "," simple_time | "and" simple_time
-simple_time: life_ref | year_point | NAME
+simple_time: life_ref | year_point | name
 year_point: year_spec
 
 MONTHLY: "monthly"
@@ -344,7 +353,10 @@ year: YEAR
 year_spec: plan_year | calendar_year
 plan_year: "plan" "year" YEAR
 calendar_year: "year" YEAR
-NAME: /[a-zA-Z0-9_][a-zA-Z0-9_]*/
+?name: BARE_NAME | QUOTED_NAME | BRACKET_NAME
+BARE_NAME: /[a-zA-Z0-9_][a-zA-Z0-9_]*/
+QUOTED_NAME: /"(?:[\w]|[\w](?:[\w'’ -]*[\w]))"/
+BRACKET_NAME: /\[(?:[\w]|[\w](?:[\w'’ -]*[\w]))\]/
 YEAR: /\d{1,4}/
 NUMBER: /\d+(?:[_,](?=\d)\d+)*(\.\d+(?:[_,](?=\d)\d+)*)?/
 SIGNED_NUMBER: /[-+]?/ NUMBER
@@ -422,14 +434,14 @@ mindmap
       ["life_decl, event_decl, or flow_decl"]
     Life Declarations
       life_decl
-        ["life : NAME , life_type , born year"]
+        ["life : name , life_type , born year"]
       life_type
-        ["man, woman, person, or NAME"]
+        ["man, woman, person, or name"]
       year
         YEAR
     Event Declarations
       event_decl
-        ["event : NAME , then one or more event details"]
+        ["event : name , then one or more event details"]
       event_detail
         ["time_window or probability"]
       time_window
@@ -446,7 +458,7 @@ mindmap
         ["uniform annual probability, probability, or with probability"]
     Flow Declarations
       flow_decl
-        ["flow : NAME , flow_amount , then flow modifiers"]
+        ["flow : name , flow_amount , then flow modifiers"]
       flow_amount
         ["SIGNED_NUMBER, optional unit, optional per period"]
       flow_modifier
@@ -454,7 +466,7 @@ mindmap
         upon, from, and until accept earliest of and latest of
         N years after accepts earliest of and latest of
     Terminals and Lexer
-      NAME, YEAR, NUMBER, SIGNED_NUMBER, UNIT, month, year
+      name, YEAR, NUMBER, SIGNED_NUMBER, UNIT, month, year
     Ignored
       whitespace and hash comments
     Getting Syntactic Trees
