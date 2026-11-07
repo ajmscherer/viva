@@ -20,7 +20,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from lark import Lark, Transformer, v_args
+from lark import Discard, Lark, Transformer, v_args
 from lark.exceptions import VisitError
 
 from .base import ParseTree, Parser
@@ -263,6 +263,9 @@ class _VivaTransformer(Transformer):
             elif isinstance(d, FlowDecl):
                 prog.flows.append(d)
         return prog
+
+    def life_kw(self, _keyword):
+        return Discard
 
     def life_decl(self, name, typ, yr, mort=None) -> LifeDecl:
         if mort:

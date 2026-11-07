@@ -26,6 +26,7 @@ Newer syntax also supports:
 - Plan years: `plan year 10` is the 10th year of the run (`start_year + 9`), including when the number is 100. `year 2035` is the calendar year 2035. A bare `year` below 100, such as `from year 3`, is still a plan year. A birth year stays a calendar year.
 - Big numbers: `3 million`, `4.2 thousand`, `2 trillion`, `1B`, `5m` (case-insensitive)
 - Quoted and bracketed names: `"José María"` and `[José María]` are the same name. A bare name such as `Paul` is unchanged. The delimiters are not stored. Inside them, a name may contain spaces, accents, apostrophes, hyphens, and letters from more than one alphabet. A `"`, `[`, or `]` inside the name is illegal. Write the possessive outside the delimiter: `"José María"'s death`.
+- A life may be declared with `life:` or `person:`. Both are the same declaration. `for life` still means until death, and `person` is still a sex.
 - Late births: a life born after `start_year` can still die randomly (sampling starts at birth year)
 
 The interpreter turns this into a Python function that returns a flat list of dated cash flow events: `list[dict['date': date (Jan 1 of year in MVP), 'name': str, 'amount': float, 'currency': 'USD']]`. See `roadmap.md` for the exact current model + deferred refinements (full dates, multicurrency, per-period granularity). The original detailed origin document is in the private repository.

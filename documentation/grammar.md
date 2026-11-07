@@ -16,7 +16,7 @@ declaration    = life_decl | event_decl | flow_decl
 ## Life Declarations
 
 ```
-life_decl      = "life:" life_name "," life_type "," "born" year ( "," mortality )?
+life_decl      = ("life" | "person") ":" life_name "," life_type "," "born" year ( "," mortality )?
 life_name      = identifier
 life_type      = "man" | "woman" | "person" | identifier   ; extensible
 year           = YEAR
@@ -28,6 +28,7 @@ mortality      = "mortality" "=" name   ; e.g. mortality=SSA_2023
 Example:
 ```
 life: Paul, man, born 2005
+person: Paul, man, born 2005
 ```
 
 ## Event Declarations
@@ -259,7 +260,8 @@ start: program
 program: declaration+
 declaration: life_decl | event_decl | flow_decl
 
-life_decl: "life" ":" name "," life_type "," "born" year ( "," mortality )?
+life_decl: life_kw ":" name "," life_type "," "born" year ( "," mortality )?
+life_kw: LIFE | PERSON
 life_type: MAN | WOMAN | PERSON | name
 MAN: "man"
 WOMAN: "woman"
@@ -434,7 +436,7 @@ mindmap
       ["life_decl, event_decl, or flow_decl"]
     Life Declarations
       life_decl
-        ["life : name , life_type , born year"]
+        ["life or person : name , life_type , born year"]
       life_type
         ["man, woman, person, or name"]
       year

@@ -2,7 +2,8 @@ start: program
 program: declaration+
 declaration: life_decl | event_decl | flow_decl
 
-life_decl: "life" ":" name "," life_type "," "born" year ( "," mortality )?
+life_decl: life_kw ":" name "," life_type "," "born" year ( "," mortality )?
+life_kw: LIFE | PERSON
 life_type: MAN | WOMAN | PERSON | name
 MAN: "man"
 WOMAN: "woman"
