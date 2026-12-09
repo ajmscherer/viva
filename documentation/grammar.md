@@ -296,7 +296,10 @@ probability: "uniform" "annual" "probability" NUMBER "%"
 flow_decl: "flow" ":" name "," flow_amount ( "," flow_modifier )*
 
 flow_amount: SIGNED_NUMBER UNIT? frequency?
-flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | from_to_mod | from_mod | after_mod | to_mod | in_year_mod
+flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | from_to_mod | from_mod | after_mod | to_mod | in_year_mod | inflation_mod | rising_mod
+
+inflation_mod: "with" "inflation"
+rising_mod: "rising" SIGNED_NUMBER "%" "per" "year"
 
 in_year_mod: "in" year | "in" year_spec | year_spec
 

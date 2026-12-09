@@ -613,6 +613,12 @@ class _VivaTransformer(Transformer):
     def after_mod(self, n):
         return {"kind": "after_years", "years": int(n)}
 
+    def inflation_mod(self):
+        return {"kind": "inflation"}
+
+    def rising_mod(self, rate):
+        return {"kind": "rising", "rate": float(rate)}
+
     def in_year_mod(self, yr):
         return _year_node("in_year", yr)
 

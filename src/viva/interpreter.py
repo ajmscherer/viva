@@ -230,6 +230,7 @@ def _validate_program(program: Program) -> None:
 
     for fl in program.flows:
         _validate_flow_timing(fl)
+        _validate_flow_growth(fl)
 
     _reject_aggregate_probability(program)
     _reject_aggregate_cycles(program)
@@ -255,6 +256,28 @@ def _validate_flow_timing(flow: FlowDecl) -> None:
         raise ValueError(
             f"Flow '{flow.name}': 'from year YYYY' starts a recurring flow or range; "
             "for a one-time flow use 'in year YYYY' (or 'in YYYY')"
+        )
+
+
+def _validate_flow_growth(flow: FlowDecl) -> None:
+    """Growth clauses belong on multi-year flows, and only one rule at a time."""
+    rising = [m for m in flow.modifiers if m.get("kind") == "rising"]
+    indexed = [m for m in flow.modifiers if m.get("kind") == "inflation"]
+    if not rising and not indexed:
+        return
+    if rising and indexed:
+        raise ValueError(
+            f"Flow '{flow.name}': use either 'with inflation' or 'rising N% per year'"
+        )
+    if flow.period is None:
+        raise ValueError(
+            f"Flow '{flow.name}': 'with inflation' and 'rising N% per year' "
+            "apply to a flow that repeats. A one-time flow keeps its written amount."
+        )
+    if any(m.get("kind") == "until" and m.get("is_total") for m in flow.modifiers):
+        raise ValueError(
+            f"Flow '{flow.name}': 'until N total' cannot be combined with "
+            "'with inflation' or 'rising N% per year'"
         )
 
 
@@ -759,6 +782,11 @@ def generateFlowEngine(
                     break
 
             one_time = flow.period is None
+            rising = next(
+                (m for m in flow.modifiers if m.get("kind") == "rising"), None
+            )
+            indexed = any(m.get("kind") == "inflation" for m in flow.modifiers)
+            growth = float(rising["rate"]) / 100.0 if rising is not None else None
 
             for s in starts:
                 end = _get_end_year(flow, s)
@@ -767,16 +795,20 @@ def generateFlowEngine(
                 horizon_end = start_year + horizon_years
                 while y < horizon_end and (end is None or y <= end):
                     amt = base_amt
+                    if growth is not None:
+                        amt = base_amt * (1.0 + growth) ** (y - s)
                     if is_cap and cap_val is not None and cumul + abs(amt) > cap_val:
                         break
-                    out.append(
-                        {
-                            "date": date(y, 1, 1),
-                            "name": flow.name,
-                            "amount": float(amt),
-                            "currency": "USD",
-                        }
-                    )
+                    row = {
+                        "date": date(y, 1, 1),
+                        "name": flow.name,
+                        "amount": float(amt),
+                        "currency": "USD",
+                    }
+                    if indexed:
+                        row["index"] = "inflation"
+                        row["series_start"] = int(s)
+                    out.append(row)
                     cumul += abs(amt) if is_cap else 0.0
                     if one_time:
                         break

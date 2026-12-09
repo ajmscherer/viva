@@ -53,6 +53,8 @@ class FlowDecl:
     # {"kind": "upon", "op": "earliest", "members": [{"kind": "event", "name": "sale"}, {"kind": "death", "target": "Paul"}]}
     # {"kind": "from_when", "op": "latest", "members": [{"kind": "year", "year": 2035}]}
     # {"kind": "from_event", "target": "retirement"}
+    # {"kind": "inflation"}
+    # {"kind": "rising", "rate": 2.0}
 
 
 @dataclass

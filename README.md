@@ -27,6 +27,7 @@ Newer syntax also supports:
 - Big numbers: `3 million`, `4.2 thousand`, `2 trillion`, `1B`, `5m` (case-insensitive)
 - Quoted and bracketed names: `"José María"` and `[José María]` are the same name. A bare name such as `Paul` is unchanged. The delimiters are not stored. Inside them, a name may contain spaces, accents, apostrophes, hyphens, and letters from more than one alphabet. A `"`, `[`, or `]` inside the name is illegal. Write the possessive outside the delimiter: `"José María"'s death`.
 - A life may be declared with `life:` or `person:`. Both are the same declaration. `for life` still means until death, and `person` is still a sex.
+- Repeating flows can grow. `with inflation` keeps the written amount and marks each row with `"index": "inflation"` and `"series_start"`, so the host applies the inflation path. `rising 2% per year` compounds that rate into the amount here. A one-time flow accepts neither clause. The two clauses cannot be used together, and neither can be combined with `until N total`.
 - Late births: a life born after `start_year` can still die randomly (sampling starts at birth year)
 
 The interpreter turns this into a Python function that returns a flat list of dated cash flow events: `list[dict['date': date (Jan 1 of year in MVP), 'name': str, 'amount': float, 'currency': 'USD']]`. See `roadmap.md` for the exact current model + deferred refinements (full dates, multicurrency, per-period granularity). The original detailed origin document is in the private repository.
@@ -60,7 +61,7 @@ MVP interpreter is functional:
 
 - Lives with birth year + optional mortality table (SSA 2023, 2017 CSO).
 - Events with time windows (`plan year`, calendar years, at age, after event/life birth/death) and probabilities.
-- Flows with amounts (including k/m/thousand/million/billion/trillion words), periods ("annually", "per year", etc.), and modifiers (upon, from/to/until year or life.death/birth, for years/life, after years, starting at age).
+- Flows with amounts (including k/m/thousand/million/billion/trillion words), periods ("annually", "per year", etc.), and modifiers (upon, from/to/until year or life.death/birth, for years/life, after years, starting at age, `with inflation`, `rising N% per year`).
 - Compact syntax: `from year 2027 to year 2029`, `N years after X's birth`, `earliest of` / `latest of` (with `and`, or commas inside parentheses).
 - Plan years: `plan year 3` and `from year 3` with `start_year=2026` both start in 2028. `year 2035` stays 2035.
 - Death sampling respects birth year (late-born lives still die randomly per their q_x).
