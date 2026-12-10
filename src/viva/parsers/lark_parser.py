@@ -393,16 +393,28 @@ class _VivaTransformer(Transformer):
         return {"_type": "prob", "kind": kind, "pct": pct}
 
     def flow_decl(self, name, famount, *mods) -> FlowDecl:
-        amt, per = famount
         modifiers = []
         for m in mods:
             if isinstance(m, list):
                 modifiers.extend(m)
             else:
                 modifiers.append(m)
+        if isinstance(famount, dict):
+            return FlowDecl(
+                name=str(name),
+                amount=0.0,
+                period=famount.get("period"),
+                modifiers=modifiers,
+                basis="wealth",
+                rate=float(famount["rate"]),
+            )
+        amt, per = famount
         return FlowDecl(name=str(name), amount=amt, period=per, modifiers=modifiers)
 
-    def flow_amount(self, snum, *rest):
+    def flow_amount(self, child):
+        return child
+
+    def absolute_amount(self, snum, *rest):
         unit = None
         per = None
         if rest:
@@ -418,6 +430,14 @@ class _VivaTransformer(Transformer):
         val = _convert_str2amount(snum, unit)
         period = str(per) if per else None
         return val, period
+
+    def wealth_amount(self, snum, *rest):
+        period = next((part for part in rest if part in ("year", "month")), None)
+        return {
+            "basis": "wealth",
+            "rate": _convert_str2amount(snum),
+            "period": period,
+        }
 
     def per_month(self, *parts):
         return "month"

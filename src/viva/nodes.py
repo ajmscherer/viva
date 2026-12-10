@@ -34,9 +34,11 @@ class EventDecl:
 @dataclass
 class FlowDecl:
     name: str
-    amount: float  # already scaled (k/m applied)
+    amount: float  # dollars, already scaled (k/m applied); 0 when basis is wealth
     period: str | None = None  # "year" | "month" | None (one-time)
     modifiers: list[dict[str, Any]] = field(default_factory=list)
+    basis: str = "absolute"  # "absolute" | "wealth"
+    rate: float | None = None  # signed percent points when basis is wealth, e.g. -4.0
     # modifiers examples:
     # {"kind": "upon", "target": "child_birth"}
     # {"kind": "upon", "target": "Paul", "attr": "death"}

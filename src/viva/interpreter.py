@@ -230,6 +230,7 @@ def _validate_program(program: Program) -> None:
 
     for fl in program.flows:
         _validate_flow_timing(fl)
+        _validate_flow_wealth(fl)
         _validate_flow_growth(fl)
 
     _reject_aggregate_probability(program)
@@ -259,8 +260,30 @@ def _validate_flow_timing(flow: FlowDecl) -> None:
         )
 
 
+def _validate_flow_wealth(flow: FlowDecl) -> None:
+    """A percentage of wealth has no dollar base for growth or a dollar cap."""
+    if flow.basis != "wealth":
+        return
+    if any(m.get("kind") == "inflation" for m in flow.modifiers):
+        raise ValueError(
+            f"Flow '{flow.name}': 'with inflation' does not apply to a percentage of wealth. "
+            "Opening wealth is already the portfolio value."
+        )
+    if any(m.get("kind") == "rising" for m in flow.modifiers):
+        raise ValueError(
+            f"Flow '{flow.name}': 'rising N% per year' does not apply to a percentage of wealth."
+        )
+    if any(m.get("kind") == "until" and m.get("is_total") for m in flow.modifiers):
+        raise ValueError(
+            f"Flow '{flow.name}': 'until N total' cannot cap a percentage of wealth. "
+            "The dollars are not known until the portfolio value is known."
+        )
+
+
 def _validate_flow_growth(flow: FlowDecl) -> None:
     """Growth clauses belong on multi-year flows, and only one rule at a time."""
+    if flow.basis == "wealth":
+        return
     rising = [m for m in flow.modifiers if m.get("kind") == "rising"]
     indexed = [m for m in flow.modifiers if m.get("kind") == "inflation"]
     if not rising and not indexed:
@@ -768,9 +791,13 @@ def generateFlowEngine(
 
         for flow in program.flows:
             starts = _get_trigger_year(flow)
-            base_amt = flow.amount
+            wealth = flow.basis == "wealth"
+            base_amt = 0.0 if wealth else flow.amount
+            wealth_rate = (float(flow.rate or 0.0) / 100.0) if wealth else None
             if flow.period == "month":
                 base_amt *= 12.0
+                if wealth_rate is not None:
+                    wealth_rate *= 12.0
 
             is_cap = any(
                 m.get("is_total") for m in flow.modifiers if m["kind"] == "until"
@@ -799,22 +826,31 @@ def generateFlowEngine(
                         amt = base_amt * (1.0 + growth) ** (y - s)
                     if is_cap and cap_val is not None and cumul + abs(amt) > cap_val:
                         break
-                    row = {
-                        "date": date(y, 1, 1),
-                        "name": flow.name,
-                        "amount": float(amt),
-                        "currency": "USD",
-                    }
-                    if indexed:
-                        row["index"] = "inflation"
-                        row["series_start"] = int(s)
+                    if wealth:
+                        row = {
+                            "date": date(y, 1, 1),
+                            "name": flow.name,
+                            "currency": "USD",
+                            "basis": "wealth",
+                            "rate": float(wealth_rate or 0.0),
+                        }
+                    else:
+                        row = {
+                            "date": date(y, 1, 1),
+                            "name": flow.name,
+                            "amount": float(amt),
+                            "currency": "USD",
+                        }
+                        if indexed:
+                            row["index"] = "inflation"
+                            row["series_start"] = int(s)
                     out.append(row)
                     cumul += abs(amt) if is_cap else 0.0
                     if one_time:
                         break
                     y += 1
 
-        out.sort(key=lambda e: (e["date"], e["name"], -e["amount"]))
+        out.sort(key=lambda e: (e["date"], e["name"], -e.get("amount", 0.0)))
         return out
 
     def draw_realizations(seed: int | None = None):

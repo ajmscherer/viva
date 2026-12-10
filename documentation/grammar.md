@@ -67,7 +67,9 @@ event: child_birth, in the next 10 years, uniform annual probability 80%
 ```
 flow_decl      = "flow:" flow_name "," amount "," trigger "," duration?
 flow_name      = identifier
-amount         = signed_number unit? frequency?   ; e.g. -20k per year , -20k annually , 1k monthly
+amount         = absolute_amount | wealth_amount
+absolute_amount = signed_number unit? frequency?   ; e.g. -20k per year , -20k annually , 1k monthly
+wealth_amount   = signed_number "%" "of" "wealth" frequency?   ; e.g. -4% of wealth per year , -10% of wealth
 unit           = "k" | "m" | ...       ; thousands, millions; parser normalizes to base currency units
 trigger        = "upon" (event_ref | life_ref ( "." | "'s" ) ( "death" | "birth" )) | "recurring" period
 duration       = "for" number "years" | "for" "life" | "until" (event_ref | life_ref ( "." | "'s" ) ( "death" | "birth" )) | "until" number unit "total" | ...   ; "until 100k total" is cumulative cap; "for life" = until death of relevant life
@@ -103,6 +105,8 @@ flow: phase, 1k per year, from plan year 3 to plan year 5
 flow: bonus, 10k, upon earliest of sale and ipo
 event: FirstToDie, latest of (John's death, Lucy's death, and Marcia's death)
 flow: big, 3 million per year
+flow: retirement_spend, -4% of wealth per year, from plan year 16, for 30 years
+flow: bequest, -10% of wealth, upon death
 ```
 
 ## Comments and Whitespace
@@ -295,7 +299,9 @@ probability: "uniform" "annual" "probability" NUMBER "%"
 
 flow_decl: "flow" ":" name "," flow_amount ( "," flow_modifier )*
 
-flow_amount: SIGNED_NUMBER UNIT? frequency?
+flow_amount: absolute_amount | wealth_amount
+absolute_amount: SIGNED_NUMBER UNIT? frequency?
+wealth_amount: SIGNED_NUMBER "%" "of" "wealth" frequency?
 flow_modifier: upon_mod | until_mod | for_mod | starting_mod | from_until_mod | from_to_mod | from_mod | after_mod | to_mod | in_year_mod | inflation_mod | rising_mod
 
 inflation_mod: "with" "inflation"
@@ -466,6 +472,7 @@ mindmap
         ["flow : name , flow_amount , then flow modifiers"]
       flow_amount
         ["SIGNED_NUMBER, optional unit, optional per period"]
+        ["or SIGNED_NUMBER % of wealth, optional per period"]
       flow_modifier
         ["upon, from, until, for, or starting"]
         upon, from, and until accept earliest of and latest of
