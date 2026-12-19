@@ -2,14 +2,17 @@ start: program
 program: declaration+
 declaration: life_decl | event_decl | flow_decl
 
-life_decl: life_kw ":" name "," life_type "," "born" year ( "," mortality )?
+life_decl: life_kw ":" name "," life_type "," "born" year ( "," life_option )?
 life_kw: LIFE | PERSON
 life_type: MAN | WOMAN | PERSON | name
 MAN: "man"
 WOMAN: "woman"
 PERSON: "person"
 
+life_option: mortality | country | smoking
 mortality: "mortality" "=" name
+country: "country" "=" name
+smoking: "smoking" "=" name
 
 event_decl: "event" ":" name ( "," event_detail )+
 event_detail: time_window | probability

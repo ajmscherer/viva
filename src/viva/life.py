@@ -8,7 +8,18 @@ Provides Life objects and Table objects for mortality (and future morbidity) tab
 
 Default tables are pre-loaded:
 - SSA_2023_male, SSA_2023_female (from Social Security Administration 2023 period life table)
-- 2017_CSO_male_composite, 2017_CSO_female_composite (illustrative 2017 CSO tables)
+- JP_2025_male, JP_2025_female, JP_2025_both when those files are bundled
+  (IPSS Japanese Mortality Database, national period 1x1 for 2025, not the MHLW abridged table)
+- CA_2024_male, CA_2024_female, CA_2024_both when those files are bundled
+  (Statistics Canada table 13-10-0837-01, Canada, single-year complete period table for 2024)
+- FR_2025, UK_2023-2025, DE_2023-2025, CH_2025, ES_2025, HK_2025, and SG_2025
+  period files when those CSVs are bundled. A both-sexes file is registered only
+  when the office published one. An open age whose qx is 1 while years of life
+  remain is left out of the file.
+- 2017_CSO_male_composite, 2017_CSO_female_composite (illustrative formulas, not official CSO)
+
+smoking = smoker or nonsmoker asks for official 2017 CSO ultimate tables.
+Those rates are not bundled, and the illustrative composites are not used in their place.
 
 Tables store q_x (probability of death between exact age x and x+1) and e_x (curtate or complete expectation of life at age x).
 
@@ -19,6 +30,7 @@ See:
 
 from __future__ import annotations
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Dict, List, Any
 import urllib.request
 import re
@@ -212,6 +224,39 @@ def get_default_table(gender: str = "male") -> Table:
         return get_table("SSA_2023_female")
     else:
         return get_table("SSA_2023_male")
+
+
+def table_is_registered(name: str) -> bool:
+    """True when this name was registered. Does not fall back to SSA."""
+    return name in _TABLES
+
+
+def require_table(name: str) -> Table:
+    """Return a registered table. A missing name is an error, not an SSA table."""
+    table = _TABLES.get(name)
+    if table is None:
+        raise ValueError(
+            f"Mortality table {name!r} is not bundled in this Viva version."
+        )
+    return table
+
+
+_PERIOD_COUNTRIES: Dict[str, Dict[str, str | None]] = {}
+
+
+def register_period_country(
+    key: str,
+    male: str | None,
+    female: str | None,
+    both: str | None,
+) -> None:
+    """Remember which bundled table each sex of a country uses."""
+    _PERIOD_COUNTRIES[key] = {"male": male, "female": female, "both": both}
+
+
+def period_country(key: str) -> Dict[str, str | None] | None:
+    """The bundled sex columns for a country, or None when nothing is bundled."""
+    return _PERIOD_COUNTRIES.get(key)
 
 
 # -----------------------------------------------------------------------------
@@ -496,10 +541,288 @@ def _create_cso_2017_tables():
 # -----------------------------------------------------------------------------
 
 
+def _read_qx_csv(path: Path) -> tuple[Dict[int, float], Dict[str, str]]:
+    """Read age,qx rows. Comment lines may carry a published_e0 note."""
+    qx: Dict[int, float] = {}
+    notes: Dict[str, str] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            body = line[1:].strip()
+            if ":" in body:
+                key, value = body.split(":", 1)
+                notes[key.strip().lower().replace(" ", "_")] = value.strip()
+            continue
+        if line.lower().startswith("age"):
+            continue
+        age_s, q_s = [part.strip() for part in line.split(",")][:2]
+        qx[int(age_s)] = float(q_s)
+    if not qx:
+        raise ValueError(f"No death probabilities in {path.name}")
+    return qx, notes
+
+
+def _load_japan_period_tables() -> None:
+    """Register the bundled IPSS Japanese Mortality Database period tables.
+
+    The files are national 1x1 period qx for one calendar year. They are not
+    the MHLW abridged life table. Age 110 is the open interval 110+.
+    """
+    folder = Path(__file__).resolve().parent / "tables"
+    picked: Dict[str, tuple[int, Path]] = {}
+    for sex in ("male", "female", "both"):
+        matches = sorted(folder.glob(f"JP_*_{sex}.csv"))
+        if not matches:
+            continue
+        path = matches[-1]
+        year = int(path.name.split("_")[1])
+        picked[sex] = (year, path)
+    if not picked:
+        return
+    years = {year for year, _path in picked.values()}
+    if len(years) != 1:
+        found = ", ".join(str(year) for year in sorted(years))
+        raise ValueError(f"Japan period files must be one vintage, found {found}.")
+    year = years.pop()
+    ids: Dict[str, str] = {}
+    for sex, (_year, path) in picked.items():
+        qx, notes = _read_qx_csv(path)
+        name = f"JP_{year}_{sex}"
+        metadata: Dict[str, Any] = {
+            "year": year,
+            "type": "period",
+            "country": "Japan",
+            "publisher": "IPSS Japanese Mortality Database",
+            "open_age": 110,
+        }
+        published = notes.get("published_e0")
+        if published:
+            metadata["published_e0"] = float(published)
+        register_table(
+            Table(
+                name=name,
+                gender="both" if sex == "both" else sex,
+                qx=qx,
+                source=(
+                    "Japanese Mortality Database (IPSS), national period 1x1, "
+                    f"calendar year {year}. Not the MHLW abridged life table."
+                ),
+                metadata=metadata,
+            )
+        )
+        ids[sex] = name
+    register_period_country("japan", ids.get("male"), ids.get("female"), ids.get("both"))
+
+
+def _load_canada_period_tables() -> None:
+    """Register the bundled Statistics Canada national period tables.
+
+    The files are the complete single-year life table for Canada as a whole.
+    They are not a provincial table. Age 110 is the open interval 110+.
+    """
+    folder = Path(__file__).resolve().parent / "tables"
+    picked: Dict[str, tuple[int, Path]] = {}
+    for sex in ("male", "female", "both"):
+        matches = sorted(folder.glob(f"CA_*_{sex}.csv"))
+        if not matches:
+            continue
+        path = matches[-1]
+        year = int(path.name.split("_")[1])
+        picked[sex] = (year, path)
+    if not picked:
+        return
+    years = {year for year, _path in picked.values()}
+    if len(years) != 1:
+        found = ", ".join(str(year) for year in sorted(years))
+        raise ValueError(f"Canada period files must be one vintage, found {found}.")
+    year = years.pop()
+    ids: Dict[str, str] = {}
+    for sex, (_year, path) in picked.items():
+        qx, notes = _read_qx_csv(path)
+        name = f"CA_{year}_{sex}"
+        metadata: Dict[str, Any] = {
+            "year": year,
+            "type": "period",
+            "country": "Canada",
+            "publisher": "Statistics Canada",
+            "table": "13-10-0837-01",
+            "open_age": 110,
+        }
+        published = notes.get("published_e0")
+        if published:
+            metadata["published_e0"] = float(published)
+        register_table(
+            Table(
+                name=name,
+                gender="both" if sex == "both" else sex,
+                qx=qx,
+                source=(
+                    "Statistics Canada, table 13-10-0837-01, complete single-year "
+                    f"period life table, Canada, calendar year {year}. "
+                    "Not a provincial table."
+                ),
+                metadata=metadata,
+            )
+        )
+        ids[sex] = name
+    register_period_country("canada", ids.get("male"), ids.get("female"), ids.get("both"))
+
+
+def _load_bundled_period_files() -> None:
+    """Register the other national period CSVs.
+
+    Japan and Canada keep their own loaders. The middle token is the period
+    label. A four-digit token is one calendar year. A token such as 2023-2025
+    is the labeled three-year period and is not stored as one year.
+    """
+    specs = (
+        {
+            "prefix": "FR",
+            "token": "2025",
+            "key": "france",
+            "country": "France",
+            "publisher": "Insee",
+            "source": (
+                "Insee, quotients de mortalité, France, calendar year 2025, provisional. "
+                "Single year of age from 0 through 100. Not a regional table. "
+                "Age 100 is a one-year quotient, and it is not closed at 1."
+            ),
+        },
+        {
+            "prefix": "UK",
+            "token": "2023-2025",
+            "key": "united kingdom",
+            "country": "United Kingdom",
+            "publisher": "Office for National Statistics",
+            "source": (
+                "Office for National Statistics, National Life Tables, United Kingdom, "
+                "three-year period 2023-2025. Single year of age from 0 through 100. "
+                "Not an England table. Age 100 is a one-year qx, and it is not closed at 1."
+            ),
+        },
+        {
+            "prefix": "DE",
+            "token": "2023-2025",
+            "key": "germany",
+            "country": "Germany",
+            "publisher": "Statistisches Bundesamt",
+            "source": (
+                "Statistisches Bundesamt (Destatis), Sterbetafel 2023/2025, Germany, "
+                "single year of age. Not a Land table. "
+                "Age 100 is not closed at qx 1. "
+                "From age 99 for males, and at age 100 for females, the office marks qx as a model estimate. "
+                "Those published values are kept."
+            ),
+        },
+        {
+            "prefix": "CH",
+            "token": "2025",
+            "key": "switzerland",
+            "country": "Switzerland",
+            "publisher": "Bundesamt für Statistik",
+            "source": (
+                "Bundesamt für Statistik, vollständige jährliche Sterbetafel, Switzerland, "
+                "calendar year 2025. Smoothed Q(X). Permanent resident population. "
+                "Not a canton table. The published series ends at age 99, and that age is not closed at qx 1."
+            ),
+        },
+        {
+            "prefix": "ES",
+            "token": "2025",
+            "key": "spain",
+            "country": "Spain",
+            "publisher": "Instituto Nacional de Estadística",
+            "source": (
+                "Instituto Nacional de Estadística, tablas de mortalidad, Spain, national, "
+                "calendar year 2025. Single year of age from 0 through 99. Not a province table. "
+                "The open age 100 and over is omitted because its published qx is 1 while years of life remain."
+            ),
+        },
+        {
+            "prefix": "HK",
+            "token": "2025",
+            "key": "hong kong",
+            "country": "Hong Kong",
+            "publisher": "Census and Statistics Department",
+            "source": (
+                "Census and Statistics Department, Hong Kong life tables, calendar year 2025. "
+                "Single year of age from 0 through 99. Not a China table. "
+                "The open age 100 and over is omitted because its published qx is 1 while years of life remain."
+            ),
+        },
+        {
+            "prefix": "SG",
+            "token": "2025",
+            "key": "singapore",
+            "country": "Singapore",
+            "publisher": "Singapore Department of Statistics",
+            "source": (
+                "Singapore Department of Statistics, complete life table, Singapore resident population, "
+                "reference year 2025, preliminary. Single year of age from 0 through 99. "
+                "Not the non-resident population. "
+                "The open age 100 and over is omitted because its published qx is 1 while years of life remain."
+            ),
+        },
+    )
+    folder = Path(__file__).resolve().parent / "tables"
+    for spec in specs:
+        prefix = spec["prefix"]
+        picked: Dict[str, Path] = {}
+        for sex in ("male", "female", "both"):
+            matches = sorted(folder.glob(f"{prefix}_*_{sex}.csv"))
+            if not matches:
+                continue
+            path = matches[-1]
+            suffix = f"_{sex}.csv"
+            token = path.name[len(prefix) + 1 : -len(suffix)]
+            if token != spec["token"]:
+                raise ValueError(
+                    f"{spec['country']} period file {path.name} is {token}, expected {spec['token']}."
+                )
+            picked[sex] = path
+        if not picked:
+            continue
+        ids: Dict[str, str] = {}
+        for sex, path in picked.items():
+            qx, notes = _read_qx_csv(path)
+            name = f"{prefix}_{spec['token']}_{sex}"
+            metadata: Dict[str, Any] = {
+                "type": "period",
+                "country": spec["country"],
+                "publisher": spec["publisher"],
+                "period": spec["token"],
+                "last_age": max(qx),
+            }
+            if spec["token"].isdigit():
+                metadata["year"] = int(spec["token"])
+            published = notes.get("published_e0")
+            if published:
+                metadata["published_e0"] = float(published)
+            register_table(
+                Table(
+                    name=name,
+                    gender="both" if sex == "both" else sex,
+                    qx=qx,
+                    source=spec["source"],
+                    metadata=metadata,
+                )
+            )
+            ids[sex] = name
+        register_period_country(
+            spec["key"], ids.get("male"), ids.get("female"), ids.get("both")
+        )
+
+
 def _initialize_default_tables():
     """Load and register default tables."""
     _create_ssa_2023_tables()
     _create_cso_2017_tables()
+    register_period_country("united states", "SSA_2023_male", "SSA_2023_female", None)
+    _load_japan_period_tables()
+    _load_canada_period_tables()
+    _load_bundled_period_files()
 
 
 _initialize_default_tables()

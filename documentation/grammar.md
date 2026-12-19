@@ -16,19 +16,40 @@ declaration    = life_decl | event_decl | flow_decl
 ## Life Declarations
 
 ```
-life_decl      = ("life" | "person") ":" life_name "," life_type "," "born" year ( "," mortality )?
+life_decl      = ("life" | "person") ":" life_name "," life_type "," "born" year ( "," life_option )?
 life_name      = identifier
 life_type      = "man" | "woman" | "person" | identifier   ; extensible
 year           = YEAR
-mortality      = "mortality" "=" name   ; e.g. mortality=SSA_2023
-; if omitted, default "SSA_2023" is assigned during parsing
-; mortality table is used for death probability in the interpreter (future)
+life_option    = mortality | country | smoking             ; at most one
+mortality      = "mortality" "=" name   ; e.g. mortality = SSA_2023_female
+country        = "country" "=" name     ; e.g. country = Japan
+smoking        = "smoking" "=" name     ; smoker or nonsmoker
+; if omitted, SSA 2023 for that sex is assigned during parsing
+; woman and female use SSA_2023_female. Every other type uses SSA_2023_male.
+; country = Japan uses the bundled IPSS period table for that sex.
+; country = Canada uses the bundled Statistics Canada 2024 period table for that sex.
+; country = France uses the bundled Insee 2025 period table. A person uses the male table.
+; country = "United Kingdom" uses the bundled ONS 2023-2025 period table. A person uses the male table. England is not that table.
+; country = Germany uses the bundled Destatis 2023/2025 period table. A person uses the male table.
+; country = Switzerland uses the bundled BFS 2025 period table through age 99. A person uses the male table.
+; country = Spain uses the bundled INE 2025 national period table through age 99. A person uses the both-sexes table.
+; country = "Hong Kong" uses the bundled C&SD 2025 period table through age 99. A person uses the male table.
+; country = Singapore uses the bundled SingStat 2025 preliminary period table through age 99. A person uses the both-sexes table.
+; Belgium, Italy, Chile, South Korea, and Taiwan are recognized and refused.
+; country = "United States", US, or USA uses the SSA 2023 tables.
+; A country with no bundled period table is an error. It does not use SSA.
+; smoking = smoker or nonsmoker selects an official 2017 CSO ultimate table.
+; Those tables are not bundled, so the clause is an error. yes, no, true, and false are rejected.
+; Omit smoking to keep the population table. Do not combine country and smoking.
 ```
 
 Example:
 ```
 life: Paul, man, born 2005
 person: Paul, man, born 2005
+life: Aiko, woman, born 1968, country = Japan
+life: Pat, man, born 1968, smoking = nonsmoker
+life: Pat, woman, born 1968, mortality = SSA_2023_female
 ```
 
 ## Event Declarations
@@ -144,8 +165,14 @@ mindmap
       one or more declarations
     Declaration
       Life Declaration
-        life, name, type, born year, optional mortality table
-        default mortality table SSA_2023 assigned if omitted
+        life or person, name, type, born year, then at most one clause
+        an omitted clause uses SSA 2023 for that sex
+        country = Japan uses the bundled Japanese period table
+        country = Canada uses the bundled Canadian period table
+        country = France, the United Kingdom, Germany, Switzerland, Spain, Hong Kong, or Singapore uses that bundled period table
+        country = US uses SSA 2023
+        smoking = smoker or nonsmoker needs an official table that is not bundled
+        mortality = Name pins that table
       Event Declaration
         event, name, time window, probability
       Flow Declaration
@@ -264,14 +291,17 @@ start: program
 program: declaration+
 declaration: life_decl | event_decl | flow_decl
 
-life_decl: life_kw ":" name "," life_type "," "born" year ( "," mortality )?
+life_decl: life_kw ":" name "," life_type "," "born" year ( "," life_option )?
 life_kw: LIFE | PERSON
 life_type: MAN | WOMAN | PERSON | name
 MAN: "man"
 WOMAN: "woman"
 PERSON: "person"
 
+life_option: mortality | country | smoking
 mortality: "mortality" "=" name
+country: "country" "=" name
+smoking: "smoking" "=" name
 
 event_decl: "event" ":" name ( "," event_detail )+
 event_detail: time_window | probability

@@ -19,6 +19,7 @@ from typing import Any, Callable, get_args, get_origin, overload
 
 from .nodes import FlowDecl, Program
 from .life import Life, create_life
+from .life_tables import resolve_life_table
 
 _PENDING = object()
 
@@ -353,10 +354,9 @@ def generateFlowEngine(
     # Create Life objects
     life_objs: dict[str, Life] = {}
     for ld in program.lives:
-        tname = ld.mortality_table
-        if not tname or tname == "SSA_2023":
-            g = ld.typ.lower()
-            tname = "SSA_2023_female" if g in ("woman", "female") else "SSA_2023_male"
+        tname = resolve_life_table(
+            ld.typ, ld.mortality_table, ld.country, ld.smoking
+        )
         life_objs[ld.name] = create_life(ld.name, ld.typ, ld.birth_year, tname)
 
     lives = life_objs

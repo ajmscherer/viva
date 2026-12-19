@@ -58,7 +58,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-viva = ["grammars/*.lark"]
+viva = ["grammars/*.lark", "tables/*.csv"]
 
 [tool.ruff]
 line-length = 88

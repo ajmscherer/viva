@@ -187,6 +187,7 @@ class LarkParser(Parser):
                     f"Syntax error in flow '{f.name}': flows with duration ('for', 'after', 'starting at age', or 'until' event) "
                     "must specify a period ('per year' or 'per month'). One-time payments should not use 'for'."
                 )
+        _reject_unbundled_life_options(prog)
         # Semantic validation (undeclared lives/events, etc.)
         try:
             # Import inside to avoid circular import issues at module load
@@ -207,6 +208,23 @@ class LarkParser(Parser):
         (call .pretty() on the result).
         """
         return self._lark.parse(_compose_source(source))
+
+
+def _reject_unbundled_life_options(prog: Program) -> None:
+    """Fail at parse time when country or smoking cannot be resolved.
+
+    An explicit mortality = Name is left unchanged, including a name that is
+    not bundled. country and smoking must not silently become the US table.
+    """
+    if not any(ld.country or ld.smoking for ld in prog.lives):
+        return
+    from ..life_tables import resolve_life_table
+
+    for ld in prog.lives:
+        if ld.smoking is not None:
+            ld.smoking = ld.smoking.strip().lower()
+        if ld.country or ld.smoking:
+            resolve_life_table(ld.typ, None, ld.country, ld.smoking)
 
 
 def _compose_source(source: str) -> str:
@@ -267,9 +285,20 @@ class _VivaTransformer(Transformer):
     def life_kw(self, _keyword):
         return Discard
 
-    def life_decl(self, name, typ, yr, mort=None) -> LifeDecl:
-        if mort:
-            mortality_table = str(mort)
+    def life_decl(self, name, typ, yr, option=None) -> LifeDecl:
+        mortality_table = None
+        country = None
+        smoking = None
+        if option:
+            kind, value = option
+            if kind == "mortality":
+                mortality_table = value
+            elif kind == "country":
+                country = value
+            elif kind == "smoking":
+                smoking = value
+            else:
+                raise ValueError(f"Unknown life option {kind}")
         else:
             g = str(typ).lower()
             if g in ("woman", "female"):
@@ -281,13 +310,21 @@ class _VivaTransformer(Transformer):
             typ=str(typ),
             birth_year=int(yr),
             mortality_table=mortality_table,
+            country=country,
+            smoking=smoking,
         )
 
     def life_type(self, tok):
         return str(tok)
 
     def mortality(self, name):
-        return str(name)
+        return ("mortality", str(name))
+
+    def country(self, name):
+        return ("country", str(name))
+
+    def smoking(self, name):
+        return ("smoking", str(name))
 
     def year(self, tok):
         return int(tok)

@@ -20,8 +20,10 @@ class LifeDecl:
     typ: str
     birth_year: int  # year only (MVP)
     mortality_table: str | None = (
-        None  # e.g. "SSA_2023_male", or None -> default assigned later
+        None  # e.g. "SSA_2023_male". The parser fills SSA when no clause is written.
     )
+    country: str | None = None  # e.g. "Japan". Not combined with mortality or smoking.
+    smoking: str | None = None  # "smoker" or "nonsmoker". Not yes, no, true, or false.
 
 
 @dataclass
